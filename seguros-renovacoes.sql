@@ -9,9 +9,14 @@ create table if not exists public.seguros_renovacoes (
   seguradora        text,
   corretor          text,
   observacoes       text,
+  boleto_path       text,
+  nota_path         text,
   renovado_por      text,
   renovado_em       timestamptz default now()
 );
+
+alter table public.seguros_renovacoes add column if not exists boleto_path text;
+alter table public.seguros_renovacoes add column if not exists nota_path text;
 
 create index if not exists idx_seg_renov on public.seguros_renovacoes(seguro_id);
 
