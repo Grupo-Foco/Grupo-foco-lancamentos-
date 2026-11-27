@@ -80,10 +80,11 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 .modal .top .t{font-family:'Syne';font-weight:700;font-size:16px;color:var(--ouro);}
 .modal .body{padding:20px 22px;}
 .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
-.f{display:flex;flex-direction:column;}
+.f{display:flex;flex-direction:column;min-width:0;}
 .f.full{grid-column:1/-1;} .f.two{grid-column:span 2;}
 .f label{font-family:'DM Mono';font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--cinza);margin-bottom:4px;}
-.f input,.f select,.f textarea{padding:9px 11px;border:1px solid var(--creme-dark);border-radius:8px;font-family:'DM Sans';font-size:13px;outline:none;}
+.f input,.f select,.f textarea{padding:9px 11px;border:1px solid var(--creme-dark);border-radius:8px;font-family:'DM Sans';font-size:13px;outline:none;width:100%;box-sizing:border-box;}
+.f input[type=file]{padding:7px 9px;font-size:12px;background:var(--creme);}
 .f input:focus,.f select:focus,.f textarea:focus{border-color:var(--verde-light);}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;}
 .modal .foot{padding:14px 22px;border-top:1px solid var(--creme-dark);display:flex;justify-content:flex-end;gap:10px;}
@@ -119,6 +120,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
     <div class="stbtn red" id="sb-venc" onclick="toggleStatus('VENCIDO')"><span class="dot"></span><span id="t-venc">0 vencidos</span></div>
     <div class="stbtn amber" id="sb-breve" onclick="toggleStatus('VENCE EM BREVE')"><span class="dot"></span><span id="t-breve">0 vencendo</span></div>
     <div class="stbtn grey" id="sb-sem" onclick="toggleStatus('SEM SEGURO')"><span class="dot"></span><span id="t-sem">0 sem seguro</span></div>
+    <div class="stbtn" id="sb-renov" onclick="toggleRenov()"><span class="dot" style="background:var(--verde-light);"></span><span id="t-renov">0 renovados</span></div>
   </div>
 
   <div class="filtros">
@@ -182,7 +184,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 
 <!-- Renovação -->
 <div class="ov" id="renovOv">
-  <div class="modal" style="max-width:560px;">
+  <div class="modal" style="max-width:600px;">
     <div class="top"><div class="t">Renovar seguro</div><button onclick="fecharRenov()" style="background:rgba(255,255,255,.12);border:none;color:#f5f0e8;border-radius:8px;padding:6px 12px;cursor:pointer;">✕</button></div>
     <div class="body">
       <div id="renov-ctx" class="muted" style="margin-bottom:14px;line-height:1.6;"></div>
@@ -193,14 +195,14 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
         <div class="f"><label>Seguradora</label><input id="r-seg" list="dl-seg"></div>
         <div class="f two"><label>Corretor / Empresa</label><input id="r-corretor"></div>
         <div class="f full"><label>Observação da renovação</label><textarea id="r-obs" rows="2"></textarea></div>
-        <div class="f"><label>Boleto (PDF/imagem)</label><input id="r-boleto" type="file" accept=".pdf,.png,.jpg,.jpeg"></div>
-        <div class="f"><label>Nota fiscal (PDF/XML/imagem)</label><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml"></div>
+        <div class="f full"><label>Boleto (PDF/imagem)</label><input id="r-boleto" type="file" accept=".pdf,.png,.jpg,.jpeg"></div>
+        <div class="f full"><label>Nota fiscal (PDF/XML/imagem)</label><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml"></div>
       </div>
       <div id="renov-hist" style="margin-top:16px;"></div>
     </div>
     <div class="foot">
       <button class="btn btn-ghost" onclick="fecharRenov()">Cancelar</button>
-      <button class="btn btn-primary" onclick="salvarRenovacao()">Confirmar renovação</button>
+      <button class="btn btn-primary" id="r-confirmar" onclick="salvarRenovacao()">Confirmar renovação</button>
     </div>
   </div>
 </div>
@@ -267,10 +269,24 @@ function badgeDe(st){
 function fmtData(v){ if(!v) return '—'; var p=v.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 function fmtR(v){ return (v==null||v==='')?'—':'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0}); }
 
-var seguros=[], filtroStatus='';
+var seguros=[], filtroStatus='', filtroRenov=false, renovadosSet={};
+async function carregarRenovados(){
+  try{
+    var rr = await sb('seguros_renovacoes?select=seguro_id');
+    renovadosSet={}; (rr||[]).forEach(function(r){ renovadosSet[r.seguro_id]=1; });
+  }catch(e){ renovadosSet={}; }
+  var n=Object.keys(renovadosSet).length;
+  var el=document.getElementById('t-renov'); if(el) el.textContent=n+' renovados';
+}
+function toggleRenov(){
+  filtroRenov=!filtroRenov;
+  document.getElementById('sb-renov').classList.toggle('on',filtroRenov);
+  render();
+}
 async function loadSeguros(){
   try{
     seguros = await sb(TABLE+'?select=*&order=vigencia.asc.nullslast&limit=5000');
+    await carregarRenovados();
     popularFiltros(); atualizarKPIs(); render();
   }catch(e){
     document.getElementById('tbody').innerHTML='';
@@ -319,6 +335,7 @@ function filtrados(){
       fst=document.getElementById('f-status').value;
   return seguros.filter(function(s){
     var st=statusDe(s);
+    if(filtroRenov && !renovadosSet[s.id]) return false;
     if(filtroStatus && st!==filtroStatus) return false;
     if(fst && st!==fst) return false;
     if(fc && s.categoria!==fc) return false;
@@ -338,7 +355,7 @@ function render(){
     var st=statusDe(s); var d=diasPara(s.vigencia);
     var tr=document.createElement('tr'); tr.onclick=function(){ abrirEditor(s.id); };
     tr.innerHTML='<td>'+badgeDe(st)+'</td><td class="r">'+(d==null?'—':d)+'</td><td>'+fmtData(s.vigencia)+'</td>'+
-      '<td><b>'+(s.item||'—')+'</b></td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
+      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
       '<td>'+(s.fazenda||'—')+'</td><td>'+(s.seguradora||'—')+'</td><td>'+(s.corretor||'—')+'</td>'+
       '<td>'+(s.apolice||'—')+'</td><td class="r">'+fmtR(s.valor_segurado)+'</td>';
     tb.appendChild(tr);
@@ -348,7 +365,7 @@ function render(){
 }
 function limparFiltros(){
   ['f-busca','f-cat','f-faz','f-prop','f-seg','f-status'].forEach(function(id){ document.getElementById(id).value=''; });
-  filtroStatus=''; ['sb-venc','sb-breve','sb-sem'].forEach(function(id){ document.getElementById(id).classList.remove('on'); });
+  filtroStatus=''; filtroRenov=false; ['sb-venc','sb-breve','sb-sem','sb-renov'].forEach(function(id){ document.getElementById(id).classList.remove('on'); });
   render();
 }
 
@@ -435,27 +452,31 @@ async function abrirAnexoSeg(path){
     var d=await res.json(); window.open(SB_URL+'/storage/v1'+d.signedURL,'_blank');
   }catch(e){ toast('⚠ Erro ao abrir anexo'); }
 }
+var _renovBusy=false;
 async function salvarRenovacao(){
+  if(_renovBusy) return;
   var s = seguros.filter(function(x){return x.id===renovId;})[0]; if(!s) return;
   var novaVig=_txt('r-vigencia'); if(!novaVig){ toast('⚠ Informe a nova vigência'); return; }
-  toast('Enviando anexos…');
-  var bEl=document.getElementById('r-boleto'), nEl=document.getElementById('r-nota');
-  var boletoPath = await uploadSeg(bEl.files[0], renovId, 'boleto');
-  var notaPath   = await uploadSeg(nEl.files[0], renovId, 'nota');
-  if(bEl.files[0] && !boletoPath){ toast('⚠ Falha ao enviar o boleto'); return; }
-  if(nEl.files[0] && !notaPath){ toast('⚠ Falha ao enviar a nota'); return; }
-  var renov={ seguro_id:renovId, apolice_anterior:s.apolice, vigencia_anterior:s.vigencia,
-    apolice_nova:_txt('r-apolice'), vigencia_nova:novaVig, valor_segurado:_num('r-valseg'),
-    seguradora:_txt('r-seg'), corretor:_txt('r-corretor'), observacoes:_txt('r-obs'),
-    boleto_path:boletoPath, nota_path:notaPath, renovado_por:currentUser };
-  var upd={ vigencia:novaVig, apolice:_txt('r-apolice'), valor_segurado:_num('r-valseg'),
-    seguradora:_txt('r-seg'), corretor:_txt('r-corretor'),
-    alterado_por:currentUser, alterado_em:new Date().toISOString() };
+  _renovBusy=true;
+  var btn=document.getElementById('r-confirmar'); if(btn){ btn.disabled=true; btn.textContent='Enviando…'; btn.style.opacity='.6'; }
   try{
+    var bEl=document.getElementById('r-boleto'), nEl=document.getElementById('r-nota');
+    var boletoPath = await uploadSeg(bEl.files[0], renovId, 'boleto');
+    var notaPath   = await uploadSeg(nEl.files[0], renovId, 'nota');
+    if(bEl.files[0] && !boletoPath){ toast('⚠ Falha ao enviar o boleto'); return; }
+    if(nEl.files[0] && !notaPath){ toast('⚠ Falha ao enviar a nota'); return; }
+    var renov={ seguro_id:renovId, apolice_anterior:s.apolice, vigencia_anterior:s.vigencia,
+      apolice_nova:_txt('r-apolice'), vigencia_nova:novaVig, valor_segurado:_num('r-valseg'),
+      seguradora:_txt('r-seg'), corretor:_txt('r-corretor'), observacoes:_txt('r-obs'),
+      boleto_path:boletoPath, nota_path:notaPath, renovado_por:currentUser };
+    var upd={ vigencia:novaVig, apolice:_txt('r-apolice'), valor_segurado:_num('r-valseg'),
+      seguradora:_txt('r-seg'), corretor:_txt('r-corretor'),
+      alterado_por:currentUser, alterado_em:new Date().toISOString() };
     await sb('seguros_renovacoes',{method:'POST',prefer:'return=minimal',body:JSON.stringify(renov)});
     await sb(TABLE+'?id=eq.'+renovId,{method:'PATCH',body:JSON.stringify(upd)});
     toast('✓ Renovação registrada'); fecharRenov(); await loadSeguros();
   }catch(e){ toast('⚠ Erro: '+e.message); }
+  finally{ _renovBusy=false; if(btn){ btn.disabled=false; btn.textContent='Confirmar renovação'; btn.style.opacity='1'; } }
 }
 async function carregarHistorico(id){
   var el=document.getElementById('renov-hist');
