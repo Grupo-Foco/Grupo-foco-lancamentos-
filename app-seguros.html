@@ -174,7 +174,31 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
     <div class="foot">
       <button class="btn btn-ghost" id="e-del" style="margin-right:auto;display:none;color:var(--erro);border-color:var(--erro);" onclick="excluirSeguro()"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Excluir</button>
       <button class="btn btn-ghost" onclick="fecharEditor()">Cancelar</button>
+      <button class="btn" id="e-renovar" style="display:none;background:var(--ouro);color:var(--verde);" onclick="abrirRenov(editId)"><svg class="ic" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Renovar</button>
       <button class="btn btn-primary" onclick="salvarSeguro()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Renovação -->
+<div class="ov" id="renovOv">
+  <div class="modal" style="max-width:560px;">
+    <div class="top"><div class="t">Renovar seguro</div><button onclick="fecharRenov()" style="background:rgba(255,255,255,.12);border:none;color:#f5f0e8;border-radius:8px;padding:6px 12px;cursor:pointer;">✕</button></div>
+    <div class="body">
+      <div id="renov-ctx" class="muted" style="margin-bottom:14px;line-height:1.6;"></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;">
+        <div class="f"><label>Nova vigência (fim)</label><input id="r-vigencia" type="date"></div>
+        <div class="f"><label>Novo nº apólice</label><input id="r-apolice"></div>
+        <div class="f"><label>Valor segurado (R$)</label><input id="r-valseg" type="number" step="0.01"></div>
+        <div class="f"><label>Seguradora</label><input id="r-seg" list="dl-seg"></div>
+        <div class="f two"><label>Corretor / Empresa</label><input id="r-corretor"></div>
+        <div class="f full"><label>Observação da renovação</label><textarea id="r-obs" rows="2"></textarea></div>
+      </div>
+      <div id="renov-hist" style="margin-top:16px;"></div>
+    </div>
+    <div class="foot">
+      <button class="btn btn-ghost" onclick="fecharRenov()">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarRenovacao()">Confirmar renovação</button>
     </div>
   </div>
 </div>
@@ -341,6 +365,7 @@ function abrirEditor(id){
   set('e-corretor',s.corretor); set('e-whats',s.corretor_whats); set('e-email',s.corretor_email);
   set('e-obs',s.observacoes); document.getElementById('e-sem').checked=!!s.sem_seguro;
   document.getElementById('e-del').style.display = editId!=null ? '' : 'none';
+  document.getElementById('e-renovar').style.display = editId!=null ? '' : 'none';
   document.getElementById('editorOv').classList.add('open');
 }
 function fecharEditor(){ document.getElementById('editorOv').classList.remove('open'); }
@@ -367,6 +392,57 @@ async function excluirSeguro(){
   if(!ok) return;
   try{ await sb(TABLE+'?id=eq.'+editId,{method:'DELETE',prefer:'return=minimal'}); toast('🗑 Excluído'); fecharEditor(); await loadSeguros(); }
   catch(e){ toast('⚠ Erro: '+e.message); }
+}
+
+// ---- renovação ----
+var renovId=null;
+function maisUmAno(iso){ var p=iso.split('-'); var d=new Date(Number(p[0])+1, Number(p[1])-1, Number(p[2])); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function abrirRenov(id){
+  renovId = id;
+  var s = seguros.filter(function(x){return x.id===id;})[0]; if(!s) return;
+  document.getElementById('renov-ctx').innerHTML =
+    '<b style="color:var(--texto);font-size:14px;">'+(s.item||'—')+'</b><br>'+
+    'Vigência atual: '+fmtData(s.vigencia)+' &nbsp;·&nbsp; Apólice: '+(s.apolice||'—')+' &nbsp;·&nbsp; '+(s.seguradora||'—');
+  document.getElementById('r-vigencia').value = maisUmAno(s.vigencia || hojeISO());
+  document.getElementById('r-apolice').value = '';
+  document.getElementById('r-valseg').value = (s.valor_segurado==null?'':s.valor_segurado);
+  document.getElementById('r-seg').value = s.seguradora||'';
+  document.getElementById('r-corretor').value = s.corretor||'';
+  document.getElementById('r-obs').value = '';
+  carregarHistorico(id);
+  fecharEditor();
+  document.getElementById('renovOv').classList.add('open');
+}
+function fecharRenov(){ document.getElementById('renovOv').classList.remove('open'); }
+async function salvarRenovacao(){
+  var s = seguros.filter(function(x){return x.id===renovId;})[0]; if(!s) return;
+  var novaVig=_txt('r-vigencia'); if(!novaVig){ toast('⚠ Informe a nova vigência'); return; }
+  var renov={ seguro_id:renovId, apolice_anterior:s.apolice, vigencia_anterior:s.vigencia,
+    apolice_nova:_txt('r-apolice'), vigencia_nova:novaVig, valor_segurado:_num('r-valseg'),
+    seguradora:_txt('r-seg'), corretor:_txt('r-corretor'), observacoes:_txt('r-obs'), renovado_por:currentUser };
+  var upd={ vigencia:novaVig, apolice:_txt('r-apolice'), valor_segurado:_num('r-valseg'),
+    seguradora:_txt('r-seg'), corretor:_txt('r-corretor'),
+    alterado_por:currentUser, alterado_em:new Date().toISOString() };
+  try{
+    await sb('seguros_renovacoes',{method:'POST',prefer:'return=minimal',body:JSON.stringify(renov)});
+    await sb(TABLE+'?id=eq.'+renovId,{method:'PATCH',body:JSON.stringify(upd)});
+    toast('✓ Renovação registrada'); fecharRenov(); await loadSeguros();
+  }catch(e){ toast('⚠ Erro: '+e.message); }
+}
+async function carregarHistorico(id){
+  var el=document.getElementById('renov-hist');
+  el.innerHTML='<div class="muted">Carregando histórico…</div>';
+  try{
+    var h=await sb('seguros_renovacoes?seguro_id=eq.'+id+'&order=renovado_em.desc');
+    if(!h||!h.length){ el.innerHTML='<div class="muted">Sem renovações registradas ainda.</div>'; return; }
+    el.innerHTML='<div class="muted" style="margin-bottom:6px;font-weight:600;">Histórico de renovações</div>'+h.map(function(r){
+      var dt = r.renovado_em ? new Date(r.renovado_em).toLocaleDateString('pt-BR') : '';
+      return '<div style="font-size:12px;border-top:1px solid var(--creme-dark);padding:7px 0;">'+
+        fmtData(r.vigencia_anterior)+' → <b>'+fmtData(r.vigencia_nova)+'</b>'+
+        ' &nbsp;·&nbsp; apólice '+(r.apolice_nova||'—')+
+        ' &nbsp;·&nbsp; <span class="muted">'+(r.renovado_por||'')+(dt?(' em '+dt):'')+'</span></div>';
+    }).join('');
+  }catch(e){ el.innerHTML='<div class="muted">Histórico indisponível — rode o SQL de renovações no Supabase.</div>'; }
 }
 
 function exportarCSV(){
