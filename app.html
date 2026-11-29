@@ -223,9 +223,11 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
   background: #e8f0e8;
 }
 .anexo-box input[type=file] { display: none; }
-/* Campo que o leitor de NF/boleto não conseguiu preencher — precisa de conferência */
-.auto-falta { border-color: var(--erro) !important; background: #fdeceb !important; box-shadow: 0 0 0 3px rgba(192,57,43,.08) !important; }
-.auto-falta:focus { box-shadow: 0 0 0 3px rgba(192,57,43,.18) !important; }
+/* Campo que o leitor de NF/boleto não preencheu — precisa que o usuário complete */
+.auto-falta { border: 2px solid var(--erro) !important; background: #fdecea !important; box-shadow: 0 0 0 3px rgba(192,57,43,.14) !important; }
+.auto-falta:focus { background: #fff !important; box-shadow: 0 0 0 3px rgba(192,57,43,.28) !important; }
+@keyframes autoFaltaPulse { 0%{box-shadow:0 0 0 0 rgba(192,57,43,.35);} 100%{box-shadow:0 0 0 7px rgba(192,57,43,0);} }
+.auto-falta { animation: autoFaltaPulse .9s ease-out 2; }
 .anexo-box .anexo-icon { font-size: 32px; }
 .anexo-box .anexo-label { font-size: 12px; color: var(--cinza); line-height: 1.4; }
 .anexo-box .anexo-nome {
@@ -652,6 +654,42 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <p>Campos com <span style="color:var(--ouro)">★</span> são obrigatórios.</p>
   </div>
   <div class="form-card">
+    <!-- ANEXOS (no topo: anexe primeiro e o sistema preenche o lançamento) -->
+    <div class="anexo-section" style="margin-top:0;">
+      <div class="anexo-section-title">📎 Anexos — Boleto &amp; Nota Fiscal <span style="font-weight:400;font-size:11px;color:var(--cinza);">· anexe primeiro — o sistema lê e preenche; confira os campos em vermelho</span></div>
+      <div class="anexo-grid">
+        <div class="anexo-box" id="box_boleto"
+             onclick="document.getElementById('inp_boleto').click()"
+             ondragover="event.preventDefault();this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="dropAnexo(event,'boleto')">
+          <input type="file" id="inp_boleto" accept=".pdf,.png,.jpg,.jpeg" multiple onchange="selecionarAnexo(this,'boleto')">
+          <button class="anexo-remove" onclick="removerAnexo('boleto',event)">✕</button>
+          <span class="anexo-icon">📄</span>
+          <span class="anexo-label" id="lbl_boleto">Clique ou arraste<br><strong>Boleto(s)</strong> — até 5 arquivos</span>
+          <span class="anexo-nome" id="nome_boleto"></span>
+        </div>
+        <div class="anexo-box" id="box_nf"
+             onclick="document.getElementById('inp_nf').click()"
+             ondragover="event.preventDefault();this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="dropAnexo(event,'nf')">
+          <input type="file" id="inp_nf" accept=".pdf,.png,.jpg,.jpeg,.xml" multiple onchange="selecionarAnexo(this,'nf')">
+          <button class="anexo-remove" onclick="removerAnexo('nf',event)">✕</button>
+          <span class="anexo-icon">🧾</span>
+          <span class="anexo-label" id="lbl_nf">Clique ou arraste<br><strong>NF(s) / Recibo / Contrato</strong> — até 5</span>
+          <span class="anexo-nome" id="nome_nf"></span>
+        </div>
+        <!-- Recibo gerado automaticamente -->
+        <div class="anexo-box" id="box_recibo" style="display:none;border-color:#3b82f6;">
+          <button class="anexo-remove" onclick="removerRecibo(event)">✕</button>
+          <span class="anexo-icon">🧾</span>
+          <span class="anexo-label" id="lbl_recibo" style="color:#3b82f6;">Recibo gerado<br><strong>Clique para visualizar</strong></span>
+          <span class="anexo-nome" id="nome_recibo"></span>
+        </div>
+      </div>
+      <div id="cb-preview" class="cb-box" style="display:none"></div>
+    </div>
     <div class="form-section">
       <div class="section-label">01 — Identificação</div>
       <div class="form-grid">
@@ -755,43 +793,6 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
       <div class="section-label">05 — Histórico</div>
       <div class="field"><label>Histórico / Descrição</label><textarea id="f_historico" placeholder="Descreva o lançamento…" rows="3"></textarea></div>
     </div>
-    <!-- ANEXOS -->
-    <div class="anexo-section">
-      <div class="anexo-section-title">📎 Anexos — Boleto & Nota Fiscal</div>
-      <div class="anexo-grid">
-        <div class="anexo-box" id="box_boleto"
-             onclick="document.getElementById('inp_boleto').click()"
-             ondragover="event.preventDefault();this.classList.add('drag-over')"
-             ondragleave="this.classList.remove('drag-over')"
-             ondrop="dropAnexo(event,'boleto')">
-          <input type="file" id="inp_boleto" accept=".pdf,.png,.jpg,.jpeg" multiple onchange="selecionarAnexo(this,'boleto')">
-          <button class="anexo-remove" onclick="removerAnexo('boleto',event)">✕</button>
-          <span class="anexo-icon">📄</span>
-          <span class="anexo-label" id="lbl_boleto">Clique ou arraste<br><strong>Boleto(s)</strong> — até 5 arquivos</span>
-          <span class="anexo-nome" id="nome_boleto"></span>
-        </div>
-        <div class="anexo-box" id="box_nf"
-             onclick="document.getElementById('inp_nf').click()"
-             ondragover="event.preventDefault();this.classList.add('drag-over')"
-             ondragleave="this.classList.remove('drag-over')"
-             ondrop="dropAnexo(event,'nf')">
-          <input type="file" id="inp_nf" accept=".pdf,.png,.jpg,.jpeg,.xml" multiple onchange="selecionarAnexo(this,'nf')">
-          <button class="anexo-remove" onclick="removerAnexo('nf',event)">✕</button>
-          <span class="anexo-icon">🧾</span>
-          <span class="anexo-label" id="lbl_nf">Clique ou arraste<br><strong>NF(s) / Recibo / Contrato</strong> — até 5</span>
-          <span class="anexo-nome" id="nome_nf"></span>
-        </div>
-        <!-- Recibo gerado automaticamente -->
-        <div class="anexo-box" id="box_recibo" style="display:none;border-color:#3b82f6;">
-          <button class="anexo-remove" onclick="removerRecibo(event)">✕</button>
-          <span class="anexo-icon">🧾</span>
-          <span class="anexo-label" id="lbl_recibo" style="color:#3b82f6;">Recibo gerado<br><strong>Clique para visualizar</strong></span>
-          <span class="anexo-nome" id="nome_recibo"></span>
-        </div>
-      </div>
-      <div id="cb-preview" class="cb-box" style="display:none"></div>
-    </div>
-
     <div id="parcelas-preview-box" class="parcelas-preview" style="display:none;margin:0 0 16px;">
       <div class="parcelas-preview-title">📅 Parcelas — edite os vencimentos</div>
       <table class="parcelas-table">
@@ -855,13 +856,13 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <div class="filter-group"><label>Conta Gerencial</label><select id="filter-cg" onchange="aplicarFiltros()"><option value="">Todas</option></select></div>
     
     <div class="filter-group"><label>Vencimento — De</label>
-      <input type="date" id="filter-venc-ini" onchange="aplicarFiltros()" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);cursor:pointer;">
+      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-ini" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
     </div>
     <div class="filter-group"><label>Vencimento — Até</label>
-      <input type="date" id="filter-venc-fim" onchange="aplicarFiltros()" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);cursor:pointer;">
+      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-fim" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
     </div>
     <div class="filter-group"><label>Data de lançamento</label>
-      <input type="date" id="filter-data-lanc" onchange="aplicarFiltros()" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);cursor:pointer;">
+      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-data-lanc" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
     </div>
     <div style="align-self:flex-end;"><button class="btn btn-secondary" onclick="clearFilters()" style="padding:8px 14px;font-size:11px;">✕ Limpar</button></div>
   </div>
@@ -1238,7 +1239,9 @@ async function buscarPaginado(qs){
 }
 
 function temFiltroAtivo(){
-  return ['filter-search','filter-status','filter-forma','filter-fazenda','filter-cg','filter-venc-ini','filter-venc-fim','filter-data-lanc']
+  var dataAtiva = dmGetISO('filter-venc-ini') || dmGetISO('filter-venc-fim') || dmGetISO('filter-data-lanc');
+  if(dataAtiva) return true;
+  return ['filter-search','filter-status','filter-forma','filter-fazenda','filter-cg']
     .some(function(id){ var el=document.getElementById(id); return el && el.value; });
 }
 
@@ -1273,9 +1276,9 @@ function montarQueryFiltros(){
   var status=g('filter-status'); if(status) parts.push('status=eq.'+encodeURIComponent(status));
   var fazenda=g('filter-fazenda'); if(fazenda) parts.push('fazenda=eq.'+encodeURIComponent(fazenda));
   var cg=g('filter-cg'); if(cg) parts.push('cg=eq.'+encodeURIComponent(cg));
-  var vi=g('filter-venc-ini'); if(vi) parts.push('vencimento=gte.'+vi);
-  var vf=g('filter-venc-fim'); if(vf) parts.push('vencimento=lte.'+vf);
-  var dl=g('filter-data-lanc'); if(dl) parts.push('data_doc=eq.'+dl);
+  var vi=dmGetISO('filter-venc-ini'); if(vi) parts.push('vencimento=gte.'+vi);
+  var vf=dmGetISO('filter-venc-fim'); if(vf) parts.push('vencimento=lte.'+vf);
+  var dl=dmGetISO('filter-data-lanc'); if(dl) parts.push('data_doc=eq.'+dl);
   var forma=g('filter-forma'); if(forma && forma!=='OUTRO') parts.push('forma_pagamento=eq.'+encodeURIComponent(forma));
   var raw=(g('filter-search')||'').trim();
   if(raw){
@@ -1311,6 +1314,37 @@ async function aplicarFiltros(){
   applyFilters();
 }
 function aplicarFiltrosDebounced(){ clearTimeout(_filterTimer); _filterTimer=setTimeout(aplicarFiltros,350); }
+
+// ── Campos de data dd/mm/aaaa com máscara e auto-avanço (filtros do painel) ──
+function dmInput(el){
+  var d = (el.value||'').replace(/\D/g,'').slice(0,8);
+  var out = d;
+  if(d.length>=5) out = d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4);
+  else if(d.length>=3) out = d.slice(0,2)+'/'+d.slice(2);
+  el.value = out;
+  var iso='';
+  if(d.length===8){
+    var dd=+d.slice(0,2), mm=+d.slice(2,4), yy=+d.slice(4);
+    if(dd>=1&&dd<=31&&mm>=1&&mm<=12&&yy>=1900&&yy<=2999) iso = d.slice(4)+'-'+d.slice(2,4)+'-'+d.slice(0,2);
+  }
+  el.dataset.iso = iso;
+  if(iso || out==='') aplicarFiltros();  // busca ao completar a data ou ao limpar
+}
+// Lê a data de um filtro como ISO (yyyy-mm-dd), aceitando dd/mm/aaaa ou já-ISO; '' se vazio/incompleto
+function dmGetISO(id){
+  var el=document.getElementById(id); if(!el) return '';
+  var v=(el.value||'').trim(); if(!v) return '';
+  if(el.dataset && el.dataset.iso) return el.dataset.iso;
+  var m=v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if(m) return m[3]+'-'+m[2]+'-'+m[1];
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  return '';
+}
+// Escreve uma data ISO num filtro, exibindo dd/mm/aaaa
+function dmSetISO(id, iso){
+  var el=document.getElementById(id); if(!el) return;
+  if(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)){ var p=iso.split('-'); el.value=p[2]+'/'+p[1]+'/'+p[0]; el.dataset.iso=iso; }
+  else { el.value=''; el.dataset.iso=''; }
+}
 
 // Conta no servidor (base inteira) — HEAD com count; não depende do filtro da tela
 async function _countVenc(qs){
@@ -2876,6 +2910,7 @@ function setStatus(val,btn) {
     if(contaEl){ contaEl.disabled=false; contaEl.style.opacity='1'; }
     if(reqEl) reqEl.textContent='★ (obrig. se PAGO)';
   }
+  if(typeof marcarCamposDoc==='function') marcarCamposDoc();
 }
 
 var _savingLanc = false;   // guard contra duplo-clique / reentrância
@@ -3274,8 +3309,8 @@ function filtrarVenceHoje(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
-  var vi = document.getElementById('filter-venc-ini'); if(vi) vi.value = hoje;
-  var vf = document.getElementById('filter-venc-fim'); if(vf) vf.value = hoje;
+  dmSetISO('filter-venc-ini', hoje);
+  dmSetISO('filter-venc-fim', hoje);
   aplicarFiltros();
 }
 function filtrarVencidos(){
@@ -3284,7 +3319,8 @@ function filtrarVencidos(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
-  var vf = document.getElementById('filter-venc-fim'); if(vf) vf.value = ontem;
+  dmSetISO('filter-venc-ini', '');
+  dmSetISO('filter-venc-fim', ontem);
   aplicarFiltros();
 }
 function filtrarVenceAmanha(){
@@ -3293,8 +3329,8 @@ function filtrarVenceAmanha(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
-  var vi = document.getElementById('filter-venc-ini'); if(vi) vi.value = amanha;
-  var vf = document.getElementById('filter-venc-fim'); if(vf) vf.value = amanha;
+  dmSetISO('filter-venc-ini', amanha);
+  dmSetISO('filter-venc-fim', amanha);
   aplicarFiltros();
 }
 
@@ -3305,9 +3341,9 @@ function applyFilters() {
   const forma=document.getElementById('filter-forma')?.value||'';
   const fazenda=document.getElementById('filter-fazenda')?.value||'';
   const cg=document.getElementById('filter-cg')?.value||'';
-  const vencIni=document.getElementById('filter-venc-ini')?.value||'';
-  const vencFim=document.getElementById('filter-venc-fim')?.value||'';
-  const dataLanc=document.getElementById('filter-data-lanc')?.value||'';
+  const vencIni=dmGetISO('filter-venc-ini');
+  const vencFim=dmGetISO('filter-venc-fim');
+  const dataLanc=dmGetISO('filter-data-lanc');
   filtered=lancamentos.filter(l=>{
     // Busca por fornecedor, histórico, NF e valor
     var valorStr = (l.valor||0).toFixed(2).replace('.',',');
@@ -3447,8 +3483,8 @@ function setCiclo(ciclo) {
     ini = new Date(ano, mes, 21);
     fim = new Date(ano, mes + 1, 0); // último dia do mês
   }
-  document.getElementById('filter-venc-ini').value = ini.toISOString().split('T')[0];
-  document.getElementById('filter-venc-fim').value = fim.toISOString().split('T')[0];
+  dmSetISO('filter-venc-ini', ini.toISOString().split('T')[0]);
+  dmSetISO('filter-venc-fim', fim.toISOString().split('T')[0]);
   // Setar status A PAGAR automaticamente
   var stEl = document.getElementById('filter-status');
   if(stEl && !stEl.value) stEl.value = 'A PAGAR';
@@ -3459,8 +3495,8 @@ function setCicloProx() {
   var hoje = new Date();
   var fim  = new Date(hoje);
   fim.setDate(fim.getDate() + 9);
-  document.getElementById('filter-venc-ini').value = hoje.toISOString().split('T')[0];
-  document.getElementById('filter-venc-fim').value = fim.toISOString().split('T')[0];
+  dmSetISO('filter-venc-ini', hoje.toISOString().split('T')[0]);
+  dmSetISO('filter-venc-fim', fim.toISOString().split('T')[0]);
   var stEl = document.getElementById('filter-status');
   if(stEl && !stEl.value) stEl.value = 'A PAGAR';
   applyFilters();
@@ -4339,6 +4375,15 @@ async function viewerAutoLer(it, idx){
 var _docLido = false;
 var _ultBoletoBenef = null;
 var CAMPOS_DOC = ['f_fornecedor','f_cnpj','f_documento','f_data_doc','f_vencimento','f_valor','f_historico'];
+// Obrigatórios que o leitor NÃO preenche — também destacados até o usuário completar
+var CAMPOS_OBRIG = ['f_solicitante','f_fazenda','f_safra','f_cultura','f_cg','f_correntista'];
+function _camposAtencao(){
+  var lista = CAMPOS_DOC.concat(CAMPOS_OBRIG);
+  var st=document.getElementById('f_status');
+  if(st && st.value==='PAGO') lista.push('f_conta'); // conta só é obrigatória se PAGO
+  return lista;
+}
+function _ehCampoAtencao(id){ return id && (CAMPOS_DOC.indexOf(id)>=0 || CAMPOS_OBRIG.indexOf(id)>=0 || id==='f_conta' || id==='f_status'); }
 
 function brToISO(s){ var m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3]+'-'+m[2]+'-'+m[1] : ''; }
 function dataUTCiso(d){ if(!d) return ''; var p=function(n){return String(n).padStart(2,'0');}; return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate()); }
@@ -4423,15 +4468,15 @@ function aplicarBoletoNoForm(){
 
 function marcarCamposDoc(){
   if(!_docLido) return;
-  CAMPOS_DOC.forEach(function(id){ var el=document.getElementById(id); if(!el) return; el.classList.toggle('auto-falta', !String(el.value||'').trim()); });
+  _camposAtencao().forEach(function(id){ var el=document.getElementById(id); if(!el) return; var vazio=!String(el.value||'').trim(); el.classList.toggle('auto-falta', vazio && !el.disabled); });
 }
 function limparMarcasDoc(){
   _docLido=false; _ultBoletoBenef=null;
-  CAMPOS_DOC.forEach(function(id){ var el=document.getElementById(id); if(el) el.classList.remove('auto-falta'); });
+  CAMPOS_DOC.concat(CAMPOS_OBRIG,['f_conta']).forEach(function(id){ var el=document.getElementById(id); if(el) el.classList.remove('auto-falta'); });
 }
 // Conforme o usuário preenche um campo destacado, o vermelho some
-document.addEventListener('input', function(e){ if(_docLido && e.target && CAMPOS_DOC.indexOf(e.target.id)>=0) marcarCamposDoc(); }, true);
-document.addEventListener('change', function(e){ if(_docLido && e.target && CAMPOS_DOC.indexOf(e.target.id)>=0) marcarCamposDoc(); }, true);
+document.addEventListener('input', function(e){ if(_docLido && e.target && _ehCampoAtencao(e.target.id)) marcarCamposDoc(); }, true);
+document.addEventListener('change', function(e){ if(_docLido && e.target && _ehCampoAtencao(e.target.id)) marcarCamposDoc(); }, true);
 
 
 /* ═══════════ MÓDULO PIX (QR + COPIA E COLA) ═══════════ */
