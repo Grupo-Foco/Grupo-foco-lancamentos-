@@ -223,6 +223,9 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
   background: #e8f0e8;
 }
 .anexo-box input[type=file] { display: none; }
+/* Campo que o leitor de NF/boleto não conseguiu preencher — precisa de conferência */
+.auto-falta { border-color: var(--erro) !important; background: #fdeceb !important; box-shadow: 0 0 0 3px rgba(192,57,43,.08) !important; }
+.auto-falta:focus { box-shadow: 0 0 0 3px rgba(192,57,43,.18) !important; }
 .anexo-box .anexo-icon { font-size: 32px; }
 .anexo-box .anexo-label { font-size: 12px; color: var(--cinza); line-height: 1.4; }
 .anexo-box .anexo-nome {
@@ -1428,6 +1431,7 @@ function selecionarAnexo(input, slot) {
   _adicionarArquivos(slot, novos);
   input.value = ''; // permite re-selecionar o mesmo arquivo depois
   if(slot === 'boleto' && typeof autoLerBoleto === 'function') autoLerBoleto(novos);
+  if(slot === 'nf' && typeof autoLerNf === 'function') autoLerNf(novos);
 }
 function dropAnexo(e, slot) {
   e.preventDefault();
@@ -1436,6 +1440,7 @@ function dropAnexo(e, slot) {
   if(!novos.length) return;
   _adicionarArquivos(slot, novos);
   if(slot === 'boleto' && typeof autoLerBoleto === 'function') autoLerBoleto(novos);
+  if(slot === 'nf' && typeof autoLerNf === 'function') autoLerNf(novos);
 }
 function _adicionarArquivos(slot, novos) {
   if(!Array.isArray(_arqs[slot])) _arqs[slot] = [];
@@ -3112,6 +3117,7 @@ function clearForm() {
   _editBoleto=[]; _editNf=[];
   _arqs.boleto=[]; _arqs.nf=[];
   if(typeof cbLimpar === 'function') cbLimpar();
+  if(typeof limparMarcasDoc === 'function') limparMarcasDoc();
   // Restaurar label dos boxes de anexo
   ['boleto','nf'].forEach(function(slot){
     var lbl = document.getElementById('lbl_'+slot);
@@ -4226,6 +4232,9 @@ async function autoLerBoleto(files){
     const linhas=await lerCodigosDeArquivo(f);
     if(!linhas.length){ cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
     cbParcelas=cbOrdena(linhas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
+    // beneficiário (fornecedor/CNPJ) a partir do texto do boleto, como reserva se a NF não vier
+    if(ehPdf(f)){ try{ _ultBoletoBenef = boletoBeneficiario(await pdfLinhasPorPosicao(f)); }catch(_){} }
+    aplicarBoletoNoForm();
   }catch(e){ cbManualUI('Leitura automática indisponível (sem internet?). Cole a linha digitável:'); }
 }
 
@@ -4266,7 +4275,7 @@ function renderCbPreview(){
     </div>`;
   desenharBarcode('cb-svg-form', pendingCodigoBarras);
 }
-function cbPick(i){ cbIdx=+i; pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview(); }
+function cbPick(i){ cbIdx=+i; pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview(); if(typeof aplicarBoletoNoForm==='function') aplicarBoletoNoForm(); }
 function cbLimpar(){ pendingCodigoBarras=''; cbParcelas=[]; cbIdx=0; const b=$('cb-preview'); if(b){ b.style.display='none'; b.innerHTML=''; } }
 
 async function desenharBarcode(svgId, linha){
@@ -4325,6 +4334,104 @@ async function viewerAutoLer(it, idx){
   }catch(e){ done(); }
 }
 
+
+/* ═══════════ AUTO-PREENCHIMENTO A PARTIR DE NF + BOLETO ═══════════ */
+var _docLido = false;
+var _ultBoletoBenef = null;
+var CAMPOS_DOC = ['f_fornecedor','f_cnpj','f_documento','f_data_doc','f_vencimento','f_valor','f_historico'];
+
+function brToISO(s){ var m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3]+'-'+m[2]+'-'+m[1] : ''; }
+function dataUTCiso(d){ if(!d) return ''; var p=function(n){return String(n).padStart(2,'0');}; return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate()); }
+function setCampoDoc(id, valor){ if(valor==null||valor==='') return false; var el=document.getElementById(id); if(!el) return false; el.value=valor; return true; }
+
+// Reconstrói o texto do PDF por posição (linhas), igual ao protótipo validado
+async function pdfLinhasPorPosicao(file){
+  var lib=await ensurePdfjs(); var buf=await file.arrayBuffer();
+  var doc=await lib.getDocument({data:buf}).promise; var paginas=[];
+  for(var p=1;p<=doc.numPages;p++){
+    var page=await doc.getPage(p); var tc=await page.getTextContent(); var L={};
+    tc.items.forEach(function(it){ var y=Math.round(it.transform[5]); (L[y]=L[y]||[]).push({x:it.transform[4],s:it.str}); });
+    paginas.push(Object.keys(L).map(Number).sort(function(a,b){return b-a;})
+      .map(function(y){ return L[y].sort(function(a,b){return a.x-b.x;}).map(function(o){return o.s;}).join(' ').replace(/\s+/g,' ').trim(); })
+      .filter(function(l){return l;}).join('\n'));
+  }
+  return paginas.join('\n');
+}
+
+function nfResumoProdutos(t){
+  var re=/^(\S+)\s+(.+?)\s+(\d{8})\s+\d{2,3}\s+\d{3,4}\s+([A-Z]{1,3})\s+([\d.]+,\d+)/;
+  var mapa={}, ordem=[];
+  t.split('\n').forEach(function(l){
+    var m=l.match(re); if(!m) return;
+    var desc=m[2].replace(/\s*-\s*$/,'').replace(/\s+/g,' ').trim();
+    var q=Math.round(parseFloat(m[5].replace(/\./g,'').replace(',','.')))||1;
+    var k=desc.toUpperCase(); if(!mapa[k]){ mapa[k]={desc:desc,q:0}; ordem.push(k); } mapa[k].q+=q;
+  });
+  var partes=ordem.map(function(k){ var a=mapa[k]; return (a.q>1?a.q+'× ':'')+a.desc.replace(/ - /g,' ').replace(/\s+/g,' ').trim(); });
+  if(!partes.length) return '';
+  var txt=partes.slice(0,6).join('; '); if(partes.length>6) txt+='; +'+(partes.length-6)+' itens';
+  return txt;
+}
+
+function nfParse(t){
+  var o={}, m;
+  if(m=t.match(/RECEBEMOS DE\s+(.+?)\s+OS PRODUTOS/i)) o.forn=m[1].trim();
+  if(m=t.match(/\b(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/)) o.cnpj=m[1];
+  if(m=t.match(/N[º°.]\s*0*(\d{4,})/)) o.ndoc=m[1];
+  if(m=t.match(/EMISS[ÃA]O[^\d]*(\d{2}\/\d{2}\/\d{4})/i)) o.ddoc=m[1]; else if(m=t.match(/(\d{2}\/\d{2}\/\d{4})/)) o.ddoc=m[1];
+  o.hist=nfResumoProdutos(t);
+  return o;
+}
+
+function boletoBeneficiario(t){
+  var o={}, m;
+  if(m=t.match(/Nome do Benefici[áa]rio:[^\n]*\n?([^\n]+)/i)){
+    var linha=m[1]; var cm=linha.match(/(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);
+    if(cm) o.cnpj=cm[1];
+    o.forn=linha.replace(/\s*-\s*\d{2}\.\d{3}.*/,'').replace(/\s*-\s*$/,'').trim();
+  }
+  return o;
+}
+
+async function autoLerNf(files){
+  var f=[].slice.call(files).find(function(x){ return ehPdf(x); }); if(!f) return;
+  try{
+    var t=await pdfLinhasPorPosicao(f);
+    var nf=nfParse(t);
+    if(nf.forn) setCampoDoc('f_fornecedor', nf.forn);
+    if(nf.cnpj) setCampoDoc('f_cnpj', nf.cnpj);
+    if(nf.ndoc) setCampoDoc('f_documento', nf.ndoc);
+    if(nf.ddoc) setCampoDoc('f_data_doc', brToISO(nf.ddoc));
+    if(nf.hist) setCampoDoc('f_historico', nf.hist);
+    _docLido=true; marcarCamposDoc();
+    if(typeof showToast==='function') showToast('🧾 Nota lida — confira os campos destacados.');
+  }catch(e){ /* nota escaneada/sem texto: segue sem travar o lançamento */ }
+}
+
+// Joga valor/vencimento da parcela escolhida do boleto nos campos do form
+function aplicarBoletoNoForm(){
+  var p = (typeof cbParcelas!=='undefined' && cbParcelas) ? cbParcelas[cbIdx] : null; if(!p) return;
+  if(p.venc) setCampoDoc('f_vencimento', dataUTCiso(p.venc));
+  if(p.valor!=null) setCampoDoc('f_valor', Number(p.valor).toFixed(2));
+  if(_ultBoletoBenef){
+    var forn=document.getElementById('f_fornecedor'); if(forn && !forn.value && _ultBoletoBenef.forn) setCampoDoc('f_fornecedor', _ultBoletoBenef.forn);
+    var cnpj=document.getElementById('f_cnpj'); if(cnpj && !cnpj.value && _ultBoletoBenef.cnpj) setCampoDoc('f_cnpj', _ultBoletoBenef.cnpj);
+  }
+  if(typeof atualizarParcelas==='function') atualizarParcelas();
+  _docLido=true; marcarCamposDoc();
+}
+
+function marcarCamposDoc(){
+  if(!_docLido) return;
+  CAMPOS_DOC.forEach(function(id){ var el=document.getElementById(id); if(!el) return; el.classList.toggle('auto-falta', !String(el.value||'').trim()); });
+}
+function limparMarcasDoc(){
+  _docLido=false; _ultBoletoBenef=null;
+  CAMPOS_DOC.forEach(function(id){ var el=document.getElementById(id); if(el) el.classList.remove('auto-falta'); });
+}
+// Conforme o usuário preenche um campo destacado, o vermelho some
+document.addEventListener('input', function(e){ if(_docLido && e.target && CAMPOS_DOC.indexOf(e.target.id)>=0) marcarCamposDoc(); }, true);
+document.addEventListener('change', function(e){ if(_docLido && e.target && CAMPOS_DOC.indexOf(e.target.id)>=0) marcarCamposDoc(); }, true);
 
 
 /* ═══════════ MÓDULO PIX (QR + COPIA E COLA) ═══════════ */
