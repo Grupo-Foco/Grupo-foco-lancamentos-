@@ -223,6 +223,12 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
   background: #e8f0e8;
 }
 .anexo-box input[type=file] { display: none; }
+/* Campo de data: digitação com auto-avanço + ícone de calendário (input date oculto por cima) */
+.dm-wrap { position: relative; display: inline-block; }
+.dm-txt { font-family: 'DM Mono', monospace; font-size: 12px; padding: 6px 30px 6px 10px; border: 1.5px solid var(--cinza-light); border-radius: 8px; background: var(--branco); color: var(--texto); width: 140px; }
+.dm-ico { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 14px; pointer-events: none; opacity: .75; }
+.dm-cal { position: absolute; right: 0; top: 0; width: 30px; height: 100%; opacity: 0; cursor: pointer; border: none; padding: 0; margin: 0; }
+.dm-cal::-webkit-calendar-picker-indicator { cursor: pointer; width: 100%; height: 100%; margin: 0; }
 /* Campo que o leitor de NF/boleto não preencheu — precisa que o usuário complete */
 .auto-falta { border: 2px solid var(--erro) !important; background: #fdecea !important; box-shadow: 0 0 0 3px rgba(192,57,43,.14) !important; }
 .auto-falta:focus { background: #fff !important; box-shadow: 0 0 0 3px rgba(192,57,43,.28) !important; }
@@ -856,13 +862,25 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <div class="filter-group"><label>Conta Gerencial</label><select id="filter-cg" onchange="aplicarFiltros()"><option value="">Todas</option></select></div>
     
     <div class="filter-group"><label>Vencimento — De</label>
-      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-ini" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
+      <div class="dm-wrap">
+        <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-ini" oninput="dmInput(this)" class="dm-txt">
+        <span class="dm-ico">📅</span>
+        <input type="date" id="filter-venc-ini-cal" class="dm-cal" aria-label="Abrir calendário" onchange="dmFromCal('filter-venc-ini')">
+      </div>
     </div>
     <div class="filter-group"><label>Vencimento — Até</label>
-      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-fim" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
+      <div class="dm-wrap">
+        <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-venc-fim" oninput="dmInput(this)" class="dm-txt">
+        <span class="dm-ico">📅</span>
+        <input type="date" id="filter-venc-fim-cal" class="dm-cal" aria-label="Abrir calendário" onchange="dmFromCal('filter-venc-fim')">
+      </div>
     </div>
     <div class="filter-group"><label>Data de lançamento</label>
-      <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-data-lanc" oninput="dmInput(this)" style="font-family:'DM Mono',monospace;font-size:12px;padding:6px 10px;border:1.5px solid var(--cinza-light);border-radius:8px;background:var(--branco);color:var(--texto);">
+      <div class="dm-wrap">
+        <input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="filter-data-lanc" oninput="dmInput(this)" class="dm-txt">
+        <span class="dm-ico">📅</span>
+        <input type="date" id="filter-data-lanc-cal" class="dm-cal" aria-label="Abrir calendário" onchange="dmFromCal('filter-data-lanc')">
+      </div>
     </div>
     <div style="align-self:flex-end;"><button class="btn btn-secondary" onclick="clearFilters()" style="padding:8px 14px;font-size:11px;">✕ Limpar</button></div>
   </div>
@@ -1328,7 +1346,14 @@ function dmInput(el){
     if(dd>=1&&dd<=31&&mm>=1&&mm<=12&&yy>=1900&&yy<=2999) iso = d.slice(4)+'-'+d.slice(2,4)+'-'+d.slice(0,2);
   }
   el.dataset.iso = iso;
+  var _cal=document.getElementById(el.id+'-cal'); if(_cal && iso) _cal.value=iso; // mantém o calendário no mês digitado
   if(iso || out==='') aplicarFiltros();  // busca ao completar a data ou ao limpar
+}
+// Recebe a data escolhida no calendário (input date oculto) e joga no campo de texto
+function dmFromCal(id){
+  var cal=document.getElementById(id+'-cal'); if(!cal) return;
+  dmSetISO(id, cal.value);
+  aplicarFiltros();
 }
 // Lê a data de um filtro como ISO (yyyy-mm-dd), aceitando dd/mm/aaaa ou já-ISO; '' se vazio/incompleto
 function dmGetISO(id){
@@ -1342,8 +1367,9 @@ function dmGetISO(id){
 // Escreve uma data ISO num filtro, exibindo dd/mm/aaaa
 function dmSetISO(id, iso){
   var el=document.getElementById(id); if(!el) return;
-  if(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)){ var p=iso.split('-'); el.value=p[2]+'/'+p[1]+'/'+p[0]; el.dataset.iso=iso; }
-  else { el.value=''; el.dataset.iso=''; }
+  var cal=document.getElementById(id+'-cal');
+  if(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)){ var p=iso.split('-'); el.value=p[2]+'/'+p[1]+'/'+p[0]; el.dataset.iso=iso; if(cal) cal.value=iso; }
+  else { el.value=''; el.dataset.iso=''; if(cal) cal.value=''; }
 }
 
 // Conta no servidor (base inteira) — HEAD com count; não depende do filtro da tela
