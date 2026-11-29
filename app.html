@@ -4495,7 +4495,7 @@ function nfResumoProdutos(t){
 // Nome do emitente da NF, cobrindo vários layouts de DANFE
 function nfEmitente(t){
   var lines=t.split('\n'), m;
-  if(m=t.match(/RECEBEMOS DE\s+(.+?)\s+OS PRODUTOS/i)) return m[1].trim();
+  if(m=t.match(/RECEBEMOS DE\s+(.+?)\s+OS PRODUTOS/i)) return m[1].split(/\s*,|\s+CPF|\s+CNPJ/i)[0].replace(/\s+/g,' ').trim();
   var LABELS=/^(DANFE|DOCUMENTO AUXILIAR|NOTA FISCAL|CONTROLE DO FISCO|CHAVE DE ACESSO|NATUREZA|PROTOCOLO|N[º°\.]|S[ÉE]RIE|FOLHA|ENTRADA|SA[ÍI]DA|RECEBEMOS|DATA|EMISS|IDENTIFICA|INSCRI|DESTINAT|REMETENTE|VENDEDOR|SAC\b|www\.|FONE)/i;
   var ENDER=/^(AV |AVENIDA|R |RUA|ROD|RODOVIA|PR[AÇ]|TRAV|FAZ|QD|LT|BR[- ]|ESTR)/i;
   function ehNome(s){ if(!s) return false; if(LABELS.test(s)||ENDER.test(s)) return false; if(/^[\d\s.\/:-]+$/.test(s)) return false; var l=(s.match(/[A-Za-zÀ-Ú]/g)||[]).length; return l>=5 && s.length<=70; }
@@ -4540,19 +4540,48 @@ function boletoBeneficiario(t){
   return o;
 }
 
-async function autoLerNf(files){
-  var f=[].slice.call(files).find(function(x){ return ehPdf(x); }); if(!f) return;
+// OCR para notas escaneadas (sem camada de texto): carrega Tesseract.js sob demanda
+const CDN_TESS=['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js','https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js'];
+async function ensureTesseract(){ if(window.Tesseract) return window.Tesseract; await loadFirst(CDN_TESS); return window.Tesseract; }
+async function ocrNf(file){
+  if(typeof showToast==='function') showToast('🔍 Lendo nota escaneada (OCR)… pode levar alguns segundos');
   try{
-    var t=await pdfLinhasPorPosicao(f);
+    var Tess=await ensureTesseract();
+    if(ehImagem(file)){ var ri=await Tess.recognize(file,'por'); return (ri&&ri.data&&ri.data.text)||''; }
+    var lib=await ensurePdfjs(); var buf=await file.arrayBuffer();
+    var doc=await lib.getDocument({data:buf}).promise; var texto='';
+    var nP=Math.min(doc.numPages,2);  // DANFE normalmente 1 página
+    for(var p=1;p<=nP;p++){
+      var page=await doc.getPage(p); var base=page.getViewport({scale:1});
+      var scale=Math.min(3, Math.max(2, 2000/base.width)); var vp=page.getViewport({scale});
+      var c=document.createElement('canvas'); c.width=Math.floor(vp.width); c.height=Math.floor(vp.height);
+      await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      var r=await Tess.recognize(c,'por'); texto+=((r&&r.data&&r.data.text)||'')+'\n';
+      c.width=c.height=0;
+    }
+    return texto;
+  }catch(e){ if(typeof showToast==='function') showToast('Não consegui fazer OCR da nota (sem internet?).',true); return ''; }
+}
+async function autoLerNf(files){
+  var arr=[].slice.call(files);
+  var f=arr.find(function(x){ return ehPdf(x); }) || arr.find(function(x){ return ehImagem(x); });
+  if(!f) return;
+  try{
+    var t='', viaOCR=false;
+    if(ehPdf(f)) t=await pdfLinhasPorPosicao(f);
+    if(t.replace(/\s/g,'').length < 40){        // nota escaneada / imagem → OCR
+      t=await ocrNf(f); viaOCR=true;
+    }
+    if(!t || t.replace(/\s/g,'').length < 10) return;
     var nf=nfParse(t);
     if(nf.forn) setCampoDoc('f_fornecedor', nf.forn, 'nf');
     if(nf.cnpj) setCampoDoc('f_cnpj', nf.cnpj, 'nf');
     if(nf.ndoc) setCampoDoc('f_documento', nf.ndoc, 'nf');
     if(nf.ddoc) setCampoDoc('f_data_doc', brToISO(nf.ddoc), 'nf');
-    if(nf.hist) setCampoDoc('f_historico', nf.hist, 'nf');
+    if(nf.hist && !viaOCR) setCampoDoc('f_historico', nf.hist, 'nf');  // itens do OCR saem bagunçados → deixa manual
     _docLido=true; marcarCamposDoc();
-    if(typeof showToast==='function') showToast('🧾 Nota lida — confira os campos destacados.');
-  }catch(e){ /* nota escaneada/sem texto: segue sem travar o lançamento */ }
+    if(typeof showToast==='function') showToast(viaOCR ? '🧾 Nota escaneada lida (OCR) — confira os campos; o histórico é manual.' : '🧾 Nota lida — confira os campos destacados.');
+  }catch(e){ /* não trava o lançamento */ }
 }
 
 // Joga valor/vencimento da parcela escolhida do boleto nos campos do form
