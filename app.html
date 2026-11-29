@@ -4528,11 +4528,15 @@ function nfParse(t){
 
 function boletoBeneficiario(t){
   var o={}, m;
-  if(m=t.match(/Nome do Benefici[áa]rio:[^\n]*\n?([^\n]+)/i)){
-    var linha=m[1]; var cm=linha.match(/(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);
-    if(cm) o.cnpj=cm[1];
-    o.forn=linha.replace(/\s*-\s*\d{2}\.\d{3}.*/,'').replace(/\s*-\s*$/,'').trim();
+  // 1) Rótulo "Nome do Beneficiário:" / "Nome do Beneficiário/CNPJ/CPF", nome e CNPJ logo após
+  if(m=t.match(/Nome do Benefici[áa]rio[:\/][^\n]*?\n?\s*([A-ZÀ-Ú][^\n]*?)\s*-*\s*(?:CNPJ:?\s*)?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i)){
+    o.forn=m[1]; o.cnpj=m[2];
   }
+  // 2) Genérico: "<NOME> ... CNPJ: <cnpj>" — o beneficiário tem CNPJ (o pagador costuma ter CPF)
+  if(!o.forn && (m=t.match(/([A-ZÀ-Ú][A-ZÀ-Ú0-9 .&'\/-]{4,}?)\s*-*\s*CNPJ:?\s*(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/))){
+    o.forn=m[1]; o.cnpj=m[2];
+  }
+  if(o.forn) o.forn=o.forn.replace(/\s*-+\s*$/,'').replace(/\s+/g,' ').trim();
   return o;
 }
 
