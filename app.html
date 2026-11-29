@@ -1552,6 +1552,7 @@ function removerAnexoItem(slot, idx) {
   if(!Array.isArray(_arqs[slot])) return;
   _arqs[slot].splice(idx, 1);
   _atualizarBoxAnexo(slot);
+  if(!_arqs[slot].length && typeof _posRemocaoAnexo==='function') _posRemocaoAnexo(slot);
 }
 // Remove TODOS os arquivos de um tipo (usado no clearForm e após salvar)
 function removerAnexo(slot, e) {
@@ -1561,6 +1562,7 @@ function removerAnexo(slot, e) {
   document.getElementById('box_'+slot).classList.remove('tem-arquivo');
   document.getElementById('lbl_'+slot).style.display = '';
   document.getElementById('nome_'+slot).innerHTML = '';
+  if(typeof _posRemocaoAnexo==='function') _posRemocaoAnexo(slot);
 }
 
 // Mostra na caixa os anexos JÁ SALVOS (na edição). Cada um com botão de
@@ -4385,9 +4387,28 @@ function _camposAtencao(){
 }
 function _ehCampoAtencao(id){ return id && (CAMPOS_DOC.indexOf(id)>=0 || CAMPOS_OBRIG.indexOf(id)>=0 || id==='f_conta' || id==='f_status'); }
 
+// Registro do que foi preenchido automaticamente e por qual anexo (p/ limpar ao remover)
+var _autoCampos = {};
 function brToISO(s){ var m=String(s||'').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3]+'-'+m[2]+'-'+m[1] : ''; }
 function dataUTCiso(d){ if(!d) return ''; var p=function(n){return String(n).padStart(2,'0');}; return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate()); }
-function setCampoDoc(id, valor){ if(valor==null||valor==='') return false; var el=document.getElementById(id); if(!el) return false; el.value=valor; return true; }
+function setCampoDoc(id, valor, fonte){ if(valor==null||valor==='') return false; var el=document.getElementById(id); if(!el) return false; el.value=valor; if(fonte) _autoCampos[id]={fonte:fonte, valor:String(valor)}; return true; }
+// Limpa os campos preenchidos por um anexo (nf|boleto), preservando o que o usuário editou à mão
+function limparCamposDoDoc(fonte){
+  Object.keys(_autoCampos).forEach(function(id){
+    if(_autoCampos[id].fonte!==fonte) return;
+    var el=document.getElementById(id);
+    if(el && String(el.value)===String(_autoCampos[id].valor)) el.value='';
+    delete _autoCampos[id];
+  });
+}
+// Chamado quando um tipo de anexo fica sem arquivos: limpa os dados que vieram dele
+function _posRemocaoAnexo(slot){
+  limparCamposDoDoc(slot);
+  if(slot==='boleto'){ if(typeof cbLimpar==='function') cbLimpar(); if(typeof atualizarParcelas==='function') atualizarParcelas(); }
+  var temBoleto=(_arqs&&_arqs.boleto&&_arqs.boleto.length)||(typeof _editBoleto!=='undefined'&&_editBoleto&&_editBoleto.length);
+  var temNf=(_arqs&&_arqs.nf&&_arqs.nf.length)||(typeof _editNf!=='undefined'&&_editNf&&_editNf.length);
+  if(!temBoleto && !temNf) limparMarcasDoc(); else marcarCamposDoc();
+}
 
 // Reconstrói o texto do PDF por posição (linhas), igual ao protótipo validado
 async function pdfLinhasPorPosicao(file){
@@ -4443,11 +4464,11 @@ async function autoLerNf(files){
   try{
     var t=await pdfLinhasPorPosicao(f);
     var nf=nfParse(t);
-    if(nf.forn) setCampoDoc('f_fornecedor', nf.forn);
-    if(nf.cnpj) setCampoDoc('f_cnpj', nf.cnpj);
-    if(nf.ndoc) setCampoDoc('f_documento', nf.ndoc);
-    if(nf.ddoc) setCampoDoc('f_data_doc', brToISO(nf.ddoc));
-    if(nf.hist) setCampoDoc('f_historico', nf.hist);
+    if(nf.forn) setCampoDoc('f_fornecedor', nf.forn, 'nf');
+    if(nf.cnpj) setCampoDoc('f_cnpj', nf.cnpj, 'nf');
+    if(nf.ndoc) setCampoDoc('f_documento', nf.ndoc, 'nf');
+    if(nf.ddoc) setCampoDoc('f_data_doc', brToISO(nf.ddoc), 'nf');
+    if(nf.hist) setCampoDoc('f_historico', nf.hist, 'nf');
     _docLido=true; marcarCamposDoc();
     if(typeof showToast==='function') showToast('🧾 Nota lida — confira os campos destacados.');
   }catch(e){ /* nota escaneada/sem texto: segue sem travar o lançamento */ }
@@ -4456,11 +4477,11 @@ async function autoLerNf(files){
 // Joga valor/vencimento da parcela escolhida do boleto nos campos do form
 function aplicarBoletoNoForm(){
   var p = (typeof cbParcelas!=='undefined' && cbParcelas) ? cbParcelas[cbIdx] : null; if(!p) return;
-  if(p.venc) setCampoDoc('f_vencimento', dataUTCiso(p.venc));
-  if(p.valor!=null) setCampoDoc('f_valor', Number(p.valor).toFixed(2));
+  if(p.venc) setCampoDoc('f_vencimento', dataUTCiso(p.venc), 'boleto');
+  if(p.valor!=null) setCampoDoc('f_valor', Number(p.valor).toFixed(2), 'boleto');
   if(_ultBoletoBenef){
-    var forn=document.getElementById('f_fornecedor'); if(forn && !forn.value && _ultBoletoBenef.forn) setCampoDoc('f_fornecedor', _ultBoletoBenef.forn);
-    var cnpj=document.getElementById('f_cnpj'); if(cnpj && !cnpj.value && _ultBoletoBenef.cnpj) setCampoDoc('f_cnpj', _ultBoletoBenef.cnpj);
+    var forn=document.getElementById('f_fornecedor'); if(forn && !forn.value && _ultBoletoBenef.forn) setCampoDoc('f_fornecedor', _ultBoletoBenef.forn, 'boleto');
+    var cnpj=document.getElementById('f_cnpj'); if(cnpj && !cnpj.value && _ultBoletoBenef.cnpj) setCampoDoc('f_cnpj', _ultBoletoBenef.cnpj, 'boleto');
   }
   if(typeof atualizarParcelas==='function') atualizarParcelas();
   _docLido=true; marcarCamposDoc();
@@ -4471,7 +4492,7 @@ function marcarCamposDoc(){
   _camposAtencao().forEach(function(id){ var el=document.getElementById(id); if(!el) return; var vazio=!String(el.value||'').trim(); el.classList.toggle('auto-falta', vazio && !el.disabled); });
 }
 function limparMarcasDoc(){
-  _docLido=false; _ultBoletoBenef=null;
+  _docLido=false; _ultBoletoBenef=null; _autoCampos={};
   CAMPOS_DOC.concat(CAMPOS_OBRIG,['f_conta']).forEach(function(id){ var el=document.getElementById(id); if(el) el.classList.remove('auto-falta'); });
 }
 // Conforme o usuário preenche um campo destacado, o vermelho some
