@@ -686,6 +686,17 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
           <span class="anexo-label" id="lbl_nf">Clique ou arraste<br><strong>NF(s) / Recibo / Contrato</strong> — até 5</span>
           <span class="anexo-nome" id="nome_nf"></span>
         </div>
+        <div class="anexo-box" id="box_comprovante"
+             onclick="document.getElementById('inp_comprovante').click()"
+             ondragover="event.preventDefault();this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="dropAnexo(event,'comprovante')">
+          <input type="file" id="inp_comprovante" accept=".pdf,.png,.jpg,.jpeg" multiple onchange="selecionarAnexo(this,'comprovante')">
+          <button class="anexo-remove" onclick="removerAnexo('comprovante',event)">✕</button>
+          <span class="anexo-icon">💸</span>
+          <span class="anexo-label" id="lbl_comprovante">Clique ou arraste<br><strong>Comprovante de pagamento</strong> — cria lançamento PAGO</span>
+          <span class="anexo-nome" id="nome_comprovante"></span>
+        </div>
         <!-- Recibo gerado automaticamente -->
         <div class="anexo-box" id="box_recibo" style="display:none;border-color:#3b82f6;">
           <button class="anexo-remove" onclick="removerRecibo(event)">✕</button>
@@ -1027,7 +1038,7 @@ const TABLE_FORNEC = 'fornecedores';
 let fornecedoresBD = []; // cache local da tabela de fornecedores
 
 let lancamentos=[], filtered=[], sortKey='vencimento', sortDir=1, editingId=null;
-let _editBoleto=[], _editNf=[]; // listas de paths já salvos no registro sendo editado
+let _editBoleto=[], _editNf=[], _editComprovante=[]; // listas de paths já salvos no registro sendo editado
 // currentUser definido pelo check de sessão abaixo
 if(currentUser){ document.getElementById('userSelect').value=currentUser; document.getElementById('f_lancador').value=currentUser; }
 
@@ -1480,7 +1491,7 @@ async function seedJaneiro() {
 // ANEXOS
 // ═══════════════════════
 // _arqs agora guarda LISTAS de arquivos (múltiplos anexos por tipo)
-const _arqs = { boleto: [], nf: [] };
+const _arqs = { boleto: [], nf: [], comprovante: [] };
 const MAX_ANEXOS = 5;
 let _reciboBlob = null;
 const SB_BUCKET = 'anexos';
@@ -1492,6 +1503,7 @@ function selecionarAnexo(input, slot) {
   input.value = ''; // permite re-selecionar o mesmo arquivo depois
   if(slot === 'boleto' && typeof autoLerBoleto === 'function') autoLerBoleto(novos);
   if(slot === 'nf' && typeof autoLerNf === 'function') autoLerNf(novos);
+  if(slot === 'comprovante' && typeof autoLerComprovante === 'function') autoLerComprovante(novos);
 }
 function dropAnexo(e, slot) {
   e.preventDefault();
@@ -1501,6 +1513,7 @@ function dropAnexo(e, slot) {
   _adicionarArquivos(slot, novos);
   if(slot === 'boleto' && typeof autoLerBoleto === 'function') autoLerBoleto(novos);
   if(slot === 'nf' && typeof autoLerNf === 'function') autoLerNf(novos);
+  if(slot === 'comprovante' && typeof autoLerComprovante === 'function') autoLerComprovante(novos);
 }
 function _adicionarArquivos(slot, novos) {
   if(!Array.isArray(_arqs[slot])) _arqs[slot] = [];
@@ -1513,7 +1526,7 @@ function _adicionarArquivos(slot, novos) {
 }
 function _atualizarBoxAnexo(slot) {
   // Se estamos editando e há anexos salvos, usa a renderização combinada
-  var salvos = (slot === 'boleto') ? _editBoleto : _editNf;
+  var salvos = (slot === 'boleto') ? _editBoleto : (slot === 'comprovante') ? _editComprovante : _editNf;
   if(editingId && Array.isArray(salvos) && salvos.length) {
     _mostrarAnexosSalvos(slot, salvos);
     return;
@@ -1640,7 +1653,7 @@ function _mostrarAnexosSalvos(slot, paths) {
 
 // Remove um anexo já salvo (da lista de edição) e re-renderiza
 function removerAnexoSalvo(slot, idx) {
-  var arr = (slot === 'boleto') ? _editBoleto : _editNf;
+  var arr = (slot === 'boleto') ? _editBoleto : (slot === 'comprovante') ? _editComprovante : _editNf;
   if(!Array.isArray(arr)) return;
   arr.splice(idx, 1);
   _mostrarAnexosSalvos(slot, arr);
@@ -1709,6 +1722,14 @@ function getNfPaths(l) {
     try { var a = JSON.parse(l.nf_paths); if(Array.isArray(a) && a.length) return a; } catch(e){}
   }
   if(l && l.nf_path) return [l.nf_path];
+  return [];
+}
+// Idem para Comprovante de pagamento.
+function getComprovantePaths(l) {
+  if(l && Array.isArray(l.comprovante_paths) && l.comprovante_paths.length) return l.comprovante_paths;
+  if(l && l.comprovante_paths && typeof l.comprovante_paths === 'string') {
+    try { var a = JSON.parse(l.comprovante_paths); if(Array.isArray(a) && a.length) return a; } catch(e){}
+  }
   return [];
 }
 
@@ -2438,6 +2459,7 @@ async function executarDownloadLote() {
     if (fim && d > fim) return false;
     if (tipos.includes('boleto') && getBoletoPaths(l).length) return true;
     if (tipos.includes('nf') && getNfPaths(l).length) return true;
+    if (tipos.includes('comprovante') && getComprovantePaths(l).length) return true;
     if (tipos.includes('recibo') && l.recibo_path) return true;
     return false;
   });
@@ -2501,6 +2523,15 @@ async function executarDownloadLote() {
         var urlN = await getUrlAnexo(nfPaths[ni]);
         var sufN = nfPaths.length > 1 ? ('_' + (ni+1)) : '';
         if (urlN) await fetchParaZip(urlN, 'notas_fiscais/' + forn + '_' + l.id + sufN + '.' + extNf);
+      }
+    }
+    if (tipos.includes('comprovante')) {
+      var compPaths = getComprovantePaths(l);
+      for (var ci = 0; ci < compPaths.length; ci++) {
+        var extC = (compPaths[ci].split('.').pop().split('?')[0] || 'pdf').toLowerCase();
+        var urlC = await getUrlAnexo(compPaths[ci]);
+        var sufC = compPaths.length > 1 ? ('_' + (ci+1)) : '';
+        if (urlC) await fetchParaZip(urlC, 'comprovantes/' + forn + '_' + l.id + sufC + '.' + extC);
       }
     }
     if (tipos.includes('recibo') && l.recibo_path) {
@@ -2788,7 +2819,7 @@ function calcProxVenc(baseDate, meses) {
   return d.toISOString().slice(0,10);
 }
 
-function salvarParcelas(base, n, boletoPb, nfPb) {
+function salvarParcelas(base, n, boletoPb, nfPb, comprovantePb) {
   // Ler TODOS os valores do DOM antes de qualquer operação assíncrona
   // (o DOM pode ser limpo durante uploads)
   var parcDados = [];
@@ -2817,6 +2848,7 @@ function salvarParcelas(base, n, boletoPb, nfPb) {
     obj.pagamento  = null;
     if(boletoPb && boletoPb.length) obj.boleto_paths = boletoPb;
     if(nfPb && nfPb.length)         obj.nf_paths     = nfPb;
+    if(comprovantePb && comprovantePb.length) obj.comprovante_paths = comprovantePb;
     promessas.push(
       (async function(objParc, idx) {
         var saved = await sb(TABLE, {method:'POST', body:JSON.stringify(objParc)});
@@ -3061,15 +3093,18 @@ async function saveLancamento() {
       // Upload de anexos se houver (usa ID do original como base temporária)
       var boletoPb = _editBoleto ? _editBoleto.slice() : [];
       var nfPb = _editNf ? _editNf.slice() : [];
-      if((_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length)) {
+      var compPb = _editComprovante ? _editComprovante.slice() : [];
+      if((_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || (_arqs.comprovante && _arqs.comprovante.length)) {
         showToast('📎 Enviando anexos…');
-        const [pb, pn] = await Promise.all([
+        const [pb, pn, pc] = await Promise.all([
           uploadAnexosLista(_arqs.boleto, eidDel, 'boleto'),
-          uploadAnexosLista(_arqs.nf,     eidDel, 'nf')
+          uploadAnexosLista(_arqs.nf,     eidDel, 'nf'),
+          uploadAnexosLista(_arqs.comprovante, eidDel, 'comprovante')
         ]);
         if(pb && pb.length) boletoPb = boletoPb.concat(pb);
         if(pn && pn.length) nfPb = nfPb.concat(pn);
-        removerAnexo('boleto'); removerAnexo('nf');
+        if(pc && pc.length) compPb = compPb.concat(pc);
+        removerAnexo('boleto'); removerAnexo('nf'); removerAnexo('comprovante');
       }
       // Deletar o registro original
       try { await sb(`${TABLE}?id=eq.${eidDel}`, {method:'PATCH',body:JSON.stringify({alterado_por:currentUser})}); } catch(e){} // auditoria
@@ -3077,9 +3112,9 @@ async function saveLancamento() {
       excluidoId = eidDel;
       // Criar as parcelas novas
       showToast('💾 Salvando ' + nParc + ' parcelas…');
-      var resEP = await salvarParcelas(obj, nParc, boletoPb, nfPb);
+      var resEP = await salvarParcelas(obj, nParc, boletoPb, nfPb, compPb);
       novasParcelas = (resEP||[]).map(function(s){ return s&&s[0]; }).filter(Boolean);
-      _editBoleto = null; _editNf = null;
+      _editBoleto = null; _editNf = null; _editComprovante = null;
       showToast('✓ ' + nParc + ' parcelas salvas!');
     } else if(editingId) {
       // Edição simples (à vista → à vista)
@@ -3087,74 +3122,81 @@ async function saveLancamento() {
       const eid = editingId; // capturar ANTES de qualquer zeragem
       var boletoFinal = _editBoleto ? _editBoleto.slice() : [];
       var nfFinal     = _editNf ? _editNf.slice() : [];
-      const temNovos = (_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || _reciboBlob;
+      var compFinal   = _editComprovante ? _editComprovante.slice() : [];
+      const temNovos = (_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || (_arqs.comprovante && _arqs.comprovante.length) || _reciboBlob;
       if(temNovos) {
         showToast('📎 Enviando anexos…');
         editingId = null;
-        const [pb, pn, pr] = await Promise.all([
+        const [pb, pn, pc, pr] = await Promise.all([
           uploadAnexosLista(_arqs.boleto, eid, 'boleto'),
           uploadAnexosLista(_arqs.nf,     eid, 'nf'),
+          uploadAnexosLista(_arqs.comprovante, eid, 'comprovante'),
           _reciboBlob ? uploadAnexoBlob(_reciboBlob, eid, 'recibo') : Promise.resolve(null)
         ]);
         if(pb && pb.length) boletoFinal = boletoFinal.concat(pb);
         if(pn && pn.length) nfFinal     = nfFinal.concat(pn);
+        if(pc && pc.length) compFinal   = compFinal.concat(pc);
         if(pr) obj.recibo_path = pr;
-        removerAnexo('boleto'); removerAnexo('nf');
+        removerAnexo('boleto'); removerAnexo('nf'); removerAnexo('comprovante');
         _reciboBlob = null;
       } else {
         editingId = null;
       }
       obj.boleto_paths = boletoFinal;
       obj.nf_paths     = nfFinal;
+      if(compFinal.length) obj.comprovante_paths = compFinal;  // só referencia a coluna quando há comprovante
       // Zera as colunas antigas (a fonte da verdade agora é *_paths)
       obj.boleto_path = null;
       obj.nf_path     = null;
       await sb(`${TABLE}?id=eq.${eid}`,{method:'PATCH',body:JSON.stringify(obj)});
       editadoId = eid; editadoObj = obj;
-      _editBoleto = null; _editNf = null;
+      _editBoleto = null; _editNf = null; _editComprovante = null;
       showToast('✓ Atualizado!');
     } else if(nParc > 1) {
       // Salvar múltiplas parcelas — fazer upload dos anexos primeiro se houver
-      var boletoPb = [], nfPb = [];
-      if((_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length)) {
+      var boletoPb = [], nfPb = [], compPb = [];
+      if((_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || (_arqs.comprovante && _arqs.comprovante.length)) {
         showToast('📎 Enviando anexos…');
         // Upload temporário: salva uma linha primeiro só para pegar o path dos anexos
         const tmpSaved = await sb(TABLE,{method:'POST',body:JSON.stringify(obj)});
         if(tmpSaved && tmpSaved[0]) {
           const lid = tmpSaved[0].id;
-          const [pb, pn] = await Promise.all([
+          const [pb, pn, pc] = await Promise.all([
             uploadAnexosLista(_arqs.boleto, lid, 'boleto'),
-            uploadAnexosLista(_arqs.nf,     lid, 'nf')
+            uploadAnexosLista(_arqs.nf,     lid, 'nf'),
+            uploadAnexosLista(_arqs.comprovante, lid, 'comprovante')
           ]);
-          boletoPb = pb || []; nfPb = pn || [];
+          boletoPb = pb || []; nfPb = pn || []; compPb = pc || [];
           // Deletar essa linha temporária — as parcelas serão salvas com os paths corretos
           await sb(`${TABLE}?id=eq.${lid}`, {method:'DELETE'});
-          removerAnexo('boleto'); removerAnexo('nf');
+          removerAnexo('boleto'); removerAnexo('nf'); removerAnexo('comprovante');
         }
       }
       showToast('💾 Salvando ' + nParc + ' parcelas…');
-      var resNP = await salvarParcelas(obj, nParc, boletoPb, nfPb);
+      var resNP = await salvarParcelas(obj, nParc, boletoPb, nfPb, compPb);
       novasParcelas = (resNP||[]).map(function(s){ return s&&s[0]; }).filter(Boolean);
       showToast('✓ ' + nParc + ' parcelas salvas!');
     } else {
       // Parcela única
       const saved = await sb(TABLE,{method:'POST',body:JSON.stringify(obj)});
-      const temAnexos = (_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || _reciboBlob;
+      const temAnexos = (_arqs.boleto && _arqs.boleto.length) || (_arqs.nf && _arqs.nf.length) || (_arqs.comprovante && _arqs.comprovante.length) || _reciboBlob;
       if(saved && saved[0] && temAnexos) {
         showToast('📎 Enviando anexos…');
         const lid = saved[0].id;
-        const [pb, pn, pr] = await Promise.all([
+        const [pb, pn, pc, pr] = await Promise.all([
           uploadAnexosLista(_arqs.boleto, lid, 'boleto'),
           uploadAnexosLista(_arqs.nf,     lid, 'nf'),
+          uploadAnexosLista(_arqs.comprovante, lid, 'comprovante'),
           _reciboBlob ? uploadAnexoBlob(_reciboBlob, lid, 'recibo') : Promise.resolve(null)
         ]);
         const upd = {};
         if(pb && pb.length) upd.boleto_paths = pb;
         if(pn && pn.length) upd.nf_paths     = pn;
+        if(pc && pc.length) upd.comprovante_paths = pc;
         if(pr) upd.recibo_path  = pr;
         if(Object.keys(upd).length)
           await sb(`${TABLE}?id=eq.${lid}`, {method:'PATCH', body:JSON.stringify(upd)});
-        removerAnexo('boleto'); removerAnexo('nf');
+        removerAnexo('boleto'); removerAnexo('nf'); removerAnexo('comprovante');
         _reciboBlob = null;
         novoLocal = Object.assign({}, saved[0], upd);
       } else if(saved && saved[0]) {
@@ -3177,8 +3219,8 @@ async function saveLancamento() {
 
 function clearForm() {
   editingId=null;
-  _editBoleto=[]; _editNf=[];
-  _arqs.boleto=[]; _arqs.nf=[];
+  _editBoleto=[]; _editNf=[]; _editComprovante=[];
+  _arqs.boleto=[]; _arqs.nf=[]; _arqs.comprovante=[];
   if(typeof cbLimpar === 'function') cbLimpar();
   if(typeof limparMarcasDoc === 'function') limparMarcasDoc();
   // Restaurar label dos boxes de anexo
@@ -3221,7 +3263,7 @@ function clearForm() {
 
 // Limpa visualmente os boxes de anexo sem interferir com uploads em andamento
 function resetAnexos() {
-  removerAnexo('boleto'); removerAnexo('nf');
+  removerAnexo('boleto'); removerAnexo('nf'); removerAnexo('comprovante');
 }
 
 // ── PAINEL ──
@@ -3441,6 +3483,8 @@ function renderTable() {
           var s = '';
           if(nb) s += '<span title="Ver boleto(s)" onclick="verBoletoLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#1a3d2b;color:#f5f0e8;border-radius:4px;padding:2px 5px;margin:1px;">B'+(nb>1?' '+nb:'')+'</span>';
           if(nf) s += '<span title="Ver nota(s) fiscal(is)" onclick="verNfLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#b45309;color:#fff;border-radius:4px;padding:2px 4px;margin:1px;">NF'+(nf>1?' '+nf:'')+'</span>';
+          var comps = getComprovantePaths(l);
+          if(comps.length) s += '<span title="Ver comprovante(s) de pagamento" onclick="verComprovanteLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#7c3aed;color:#fff;border-radius:4px;padding:2px 5px;margin:1px;">C'+(comps.length>1?' '+comps.length:'')+'</span>';
           if(l.recibo_path) s += '<span title="Ver recibo" onclick="verReciboLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#2563eb;color:#fff;border-radius:4px;padding:2px 4px;margin:1px;">R</span>';
           if(String(l.forma_pagamento||'').toUpperCase()==='PIX') {
             var _temChave = l.chave_pix || pixChaveEfetiva(l);
@@ -3591,8 +3635,8 @@ function openDetail(id) {
     <div class="detail-item"><div class="dl">Lançador</div><div class="dv">${esc(l.lancador)||'—'}</div></div>
     <div class="detail-item full"><div class="dl">Histórico</div><div class="dv" style="white-space:pre-wrap">${esc(l.historico)||'—'}</div></div>
     ${(function(){
-      var bol = getBoletoPaths(l), nfs = getNfPaths(l), rec = l.recibo_path;
-      if(!bol.length && !nfs.length && !rec) return '';
+      var bol = getBoletoPaths(l), nfs = getNfPaths(l), comps = getComprovantePaths(l), rec = l.recibo_path;
+      if(!bol.length && !nfs.length && !comps.length && !rec) return '';
       var botoes = '';
       bol.forEach(function(p, i){
         var rot = bol.length > 1 ? ('📄 Ver Boleto ' + (i+1)) : '📄 Ver Boleto';
@@ -3601,6 +3645,10 @@ function openDetail(id) {
       nfs.forEach(function(p, i){
         var rot = nfs.length > 1 ? ('🧾 Ver NF ' + (i+1)) : '🧾 Ver NF / Recibo';
         botoes += '<button class="btn-ver-anexo" onclick="abrirAnexo(\'' + p.replace(/'/g,"\\\\'") + '\')">' + rot + '</button>';
+      });
+      comps.forEach(function(p, i){
+        var rot = comps.length > 1 ? ('💸 Ver Comprovante ' + (i+1)) : '💸 Ver Comprovante';
+        botoes += '<button class="btn-ver-anexo" style="border-color:#7c3aed;color:#7c3aed" onclick="abrirAnexo(\'' + p.replace(/'/g,"\\\\'") + '\')">' + rot + '</button>';
       });
       if(rec) botoes += '<button class="btn-ver-anexo" style="border-color:#2563eb;color:#2563eb" onclick="abrirAnexo(\'' + rec.replace(/'/g,"\\\\'") + '\')">🧾 Ver Recibo</button>';
       return '<div style="margin-top:18px;padding-top:18px;border-top:1px solid var(--cinza-light);">' +
@@ -3673,6 +3721,14 @@ function verNfLinha(id) {
   if(!paths.length) { showToast('⚠ Nenhuma NF', true); return; }
   abrirAnexo(paths[0]);
   if(paths.length > 1) showToast('ℹ ' + paths.length + ' notas — abrindo a 1ª (veja as demais no detalhe)');
+}
+function verComprovanteLinha(id) {
+  var l = lancamentos.find(function(x){ return x.id===id; });
+  if(!l) return;
+  var paths = getComprovantePaths(l);
+  if(!paths.length) { showToast('⚠ Nenhum comprovante', true); return; }
+  abrirAnexo(paths[0]);
+  if(paths.length > 1) showToast('ℹ ' + paths.length + ' comprovantes — abrindo o 1º (veja os demais no detalhe)');
 }
 function verReciboLinha(id) {
   var l = lancamentos.find(function(x){ return x.id===id; });
@@ -3794,9 +3850,11 @@ function editLancamento(id) {
   }
   _editBoleto = getBoletoPaths(l);   // lista de paths já salvos
   _editNf     = getNfPaths(l);
+  _editComprovante = getComprovantePaths(l);
   // Mostrar os anexos já salvos (somente leitura, com botão de ver)
   _mostrarAnexosSalvos('boleto', _editBoleto);
   _mostrarAnexosSalvos('nf', _editNf);
+  _mostrarAnexosSalvos('comprovante', _editComprovante);
   document.getElementById('formTitle').textContent='Editando Lançamento';
   showView('form');
   document.getElementById('f_fornecedor').value=l.fornecedor||'';
@@ -4402,6 +4460,7 @@ async function viewerAutoLer(it, idx){
 /* ═══════════ AUTO-PREENCHIMENTO A PARTIR DE NF + BOLETO ═══════════ */
 var _docLido = false;
 var _ultBoletoBenef = null;
+var _compSetouPago = false;   // o comprovante marcou PAGO? (p/ reverter ao remover)
 var CAMPOS_DOC = ['f_fornecedor','f_cnpj','f_documento','f_data_doc','f_vencimento','f_valor','f_historico'];
 // Obrigatórios que o leitor NÃO preenche — também destacados até o usuário completar
 var CAMPOS_OBRIG = ['f_solicitante','f_fazenda','f_safra','f_cultura','f_cg','f_correntista'];
@@ -4431,9 +4490,14 @@ function limparCamposDoDoc(fonte){
 function _posRemocaoAnexo(slot){
   limparCamposDoDoc(slot);
   if(slot==='boleto'){ if(typeof cbLimpar==='function') cbLimpar(); if(typeof atualizarParcelas==='function') atualizarParcelas(); }
+  if(slot==='comprovante' && _compSetouPago){   // comprovante tinha marcado PAGO → volta para A PAGAR
+    var apBtn=document.querySelector('.status-btn.apagar'); if(apBtn && typeof setStatus==='function') setStatus('A PAGAR', apBtn);
+    _compSetouPago=false;
+  }
   var temBoleto=(_arqs&&_arqs.boleto&&_arqs.boleto.length)||(typeof _editBoleto!=='undefined'&&_editBoleto&&_editBoleto.length);
   var temNf=(_arqs&&_arqs.nf&&_arqs.nf.length)||(typeof _editNf!=='undefined'&&_editNf&&_editNf.length);
-  if(!temBoleto && !temNf) limparMarcasDoc(); else marcarCamposDoc();
+  var temComp=(_arqs&&_arqs.comprovante&&_arqs.comprovante.length)||(typeof _editComprovante!=='undefined'&&_editComprovante&&_editComprovante.length);
+  if(!temBoleto && !temNf && !temComp) limparMarcasDoc(); else marcarCamposDoc();
 }
 
 // Reconstrói o texto do PDF por posição (linhas), igual ao protótipo validado
@@ -4582,6 +4646,48 @@ async function autoLerNf(files){
     _docLido=true; marcarCamposDoc();
     if(typeof showToast==='function') showToast(viaOCR ? '🧾 Nota escaneada lida (OCR) — confira os campos; o histórico é manual.' : '🧾 Nota lida — confira os campos destacados.');
   }catch(e){ /* não trava o lançamento */ }
+}
+
+// ── COMPROVANTE DE PAGAMENTO → cria lançamento já PAGO ──
+function comprovanteParse(t){
+  var o={}, m;
+  if(/pix/i.test(t)) o.forma='PIX'; else if(/\bted\b|transfer[êe]ncia/i.test(t)) o.forma='TED'; else if(/boleto/i.test(t)) o.forma='BOLETO';
+  if(m=t.match(/R\$\s*([\d.]+,\d{2})/)) o.valor=parseFloat(m[1].replace(/\./g,'').replace(',','.'));           // 1º valor R$
+  if(m=t.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/)) o.data=m[1]+'/'+m[2]+'/'+m[3];                                 // 1ª data
+  // Recebedor (beneficiário): nome na linha seguinte ao rótulo
+  if(m=t.match(/Recebedor(?:\/[^\n]*)?\s*\n+\s*([A-Za-zÀ-Ú][^\n]+)/i)) o.forn=(m[1]||'').replace(/\s+/g,' ').trim();
+  else if(m=t.match(/Benefici[áa]rio(?:\/[^\n]*)?\s*\n+\s*([A-Za-zÀ-Ú][^\n]+)/i)) o.forn=(m[1]||'').replace(/\s+/g,' ').trim();
+  // CNPJ do recebedor (o 1º CNPJ após "Recebedor"/"Beneficiário"); senão qualquer CNPJ
+  if(m=t.match(/(?:Recebedor|Benefici[áa]rio)[\s\S]{0,140}?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i)) o.cnpj=m[1];
+  else if(m=t.match(/\b(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/)) o.cnpj=m[1];
+  // Nº documento: chave Pix ou "Documento: N"
+  if(m=t.match(/Chave Pix\s*\n*\s*([^\n]+)/i)) o.ndoc=(m[1]||'').trim();
+  else if(m=t.match(/Documento:?\s*([0-9][0-9.\-\/]{4,})/i)) o.ndoc=(m[1]||'').trim();
+  return o;
+}
+async function autoLerComprovante(files){
+  var arr=[].slice.call(files);
+  var f=arr.find(function(x){ return ehPdf(x); }) || arr.find(function(x){ return ehImagem(x); });
+  if(!f) return;
+  try{
+    var t='';
+    if(ehPdf(f)) t=await pdfLinhasPorPosicao(f);
+    if(t.replace(/\s/g,'').length < 30){ t=await ocrNf(f); }   // comprovante escaneado/imagem → OCR
+    if(!t || t.replace(/\s/g,'').length < 10) return;
+    var c=comprovanteParse(t);
+    // marca como PAGO + forma de pagamento
+    var pagoBtn=document.querySelector('.status-btn.pago');
+    if(pagoBtn && typeof setStatus==='function'){ setStatus('PAGO', pagoBtn); _compSetouPago=true; }
+    if(c.forma && typeof setFormaPag==='function'){ var fb=document.getElementById('forma-'+c.forma.toLowerCase()); if(fb) setFormaPag(c.forma, fb); }
+    if(c.forn) setCampoDoc('f_fornecedor', c.forn, 'comprovante');
+    if(c.cnpj) setCampoDoc('f_cnpj', c.cnpj, 'comprovante');
+    if(c.ndoc) setCampoDoc('f_documento', c.ndoc, 'comprovante');
+    if(c.valor!=null) setCampoDoc('f_valor', Number(c.valor).toFixed(2), 'comprovante');
+    if(c.data){ var iso=brToISO(c.data); setCampoDoc('f_data_doc', iso, 'comprovante'); setCampoDoc('f_vencimento', iso, 'comprovante'); setCampoDoc('f_pagamento', iso, 'comprovante'); }
+    if(typeof atualizarParcelas==='function') atualizarParcelas();
+    _docLido=true; marcarCamposDoc();
+    if(typeof showToast==='function') showToast('💸 Comprovante lido — lançamento marcado como PAGO. Confira e complete os campos em vermelho.');
+  }catch(e){ /* não trava */ }
 }
 
 // Joga valor/vencimento da parcela escolhida do boleto nos campos do form
@@ -4868,13 +4974,17 @@ function fecharPixPop(){ const o=$('pixPopOverlay'); if(o) o.style.display='none
             <span style="background:#b45309;color:#fff;border-radius:4px;padding:2px 5px;font-size:11px;font-weight:700;">NF</span> Notas Fiscais
           </label>
           <label style="display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;">
+            <input type="checkbox" class="dl-tipo" value="comprovante" checked style="width:16px;height:16px;">
+            <span style="background:#7c3aed;color:#fff;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;">C</span> Comprovantes
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;">
             <input type="checkbox" class="dl-tipo" value="recibo" checked style="width:16px;height:16px;">
             <span style="background:#2563eb;color:#fff;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;">R</span> Recibos
           </label>
         </div>
       </div>
       <div style="padding:10px 14px;background:var(--creme);border-radius:var(--radius-sm);font-size:11px;color:var(--cinza);font-family:'DM Mono',monospace;">
-        Os arquivos serão organizados em pastas dentro do ZIP: <strong>boletos/</strong>, <strong>notas_fiscais/</strong>, <strong>recibos/</strong>
+        Os arquivos serão organizados em pastas dentro do ZIP: <strong>boletos/</strong>, <strong>notas_fiscais/</strong>, <strong>comprovantes/</strong>, <strong>recibos/</strong>
       </div>
     </div>
     <div class="modal-footer">
