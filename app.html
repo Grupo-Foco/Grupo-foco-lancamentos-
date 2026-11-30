@@ -4820,9 +4820,18 @@ function pixTipoChave(chave){ chave=String(chave||'').trim();
   if(chave.includes('@')) return {tipo:'E-mail', valor:chave.toLowerCase()};
   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chave)) return {tipo:'Aleatória', valor:chave.toLowerCase()};
   const d=chave.replace(/\D/g,'');
+  // Escrita com pontuação de CPF/CNPJ → respeita a intenção, mesmo que o dígito verificador não feche
+  if(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(chave)) return {tipo:'CPF', valor:d};
+  if(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(chave)) return {tipo:'CNPJ', valor:d};
   if(chave.startsWith('+')) return {tipo:'Telefone', valor:'+'+d};
   if(d.length===14) return {tipo:'CNPJ', valor:d};
-  if(d.length===11) return pixValidaCPF(d)? {tipo:'CPF', valor:d} : {tipo:'Telefone', valor:'+55'+d};
+  if(d.length===11){
+    if(pixValidaCPF(d)) return {tipo:'CPF', valor:d};
+    // CPF e telefone têm 11 dígitos. Só é telefone se for celular plausível (DDD 11-99 e 3º dígito 9).
+    var ddd=+d.slice(0,2);
+    if(ddd>=11 && ddd<=99 && d[2]==='9') return {tipo:'Telefone', valor:'+55'+d};
+    return {tipo:'CPF', valor:d};   // caso contrário, trata como CPF (o campo costuma ser CPF)
+  }
   if(d.length===10) return {tipo:'Telefone', valor:'+55'+d};
   return {tipo:'?', valor:chave}; }
 function pixBRCode({chave, valor, nome, cidade, txid}){
