@@ -638,6 +638,7 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
       <span id="syncText" style="color:rgba(245,240,232,0.5)">—</span>
     </div>
     <span id="nav-user" style="font-size:12px;color:rgba(255,255,255,.7);font-family:'DM Mono',monospace;letter-spacing:.05em;"></span>
+    <button id="btn-pendentes" onclick="abrirBandeja()" style="display:none;font-size:11px;padding:5px 13px;background:rgba(93,138,168,0.22);border:1px solid rgba(93,138,168,0.5);border-radius:8px;color:#b8d4e8;cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.05em;font-weight:600;transition:background .2s;position:relative;" onmouseover="this.style.background='rgba(93,138,168,0.38)'" onmouseout="this.style.background='rgba(93,138,168,0.22)'"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v12H5.2L4 17.2V4z"/><path d="M8 9h8M8 12h5"/></svg>Pendentes<span id="pend-badge" title="" style="display:none;position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c0392b;color:#fff;font-size:10px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35);font-family:'DM Mono',monospace;">0</span></button>
     <button id="btn-config" onclick="window.location.href='app-config.html'" style="display:none;font-size:11px;padding:5px 13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:rgba(255,255,255,.8);cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.05em;transition:background .2s;" onmouseover="this.style.background='rgba(255,255,255,.22)'" onmouseout="this.style.background='rgba(255,255,255,.1)'"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Config</button>
     <button id="btn-auditoria" onclick="abrirAuditoria()" style="display:none;font-size:11px;padding:5px 13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:8px;color:rgba(255,255,255,.8);cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.05em;transition:background .2s;" onmouseover="this.style.background='rgba(255,255,255,.22)'" onmouseout="this.style.background='rgba(255,255,255,.1)'"><svg class="ic" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Auditoria</button>
     <button id="btn-endividamento" onclick="abrirEndividamento()" style="display:none;font-size:11px;padding:5px 13px;background:rgba(200,168,75,0.18);border:1px solid rgba(200,168,75,0.45);border-radius:8px;color:var(--ouro-light);cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.05em;font-weight:600;transition:background .2s;position:relative;" onmouseover="this.style.background='rgba(200,168,75,0.32)'" onmouseout="this.style.background='rgba(200,168,75,0.18)'"><svg class="ic" viewBox="0 0 24 24"><path d="M3 21h18M4 21V10l8-5 8 5v11M9 21v-6h6v6"/></svg>Endividamento<span id="endiv-badge" title="" style="display:none;position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c0392b;color:#fff;font-size:10px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35);font-family:'DM Mono',monospace;">0</span></button>
@@ -660,6 +661,11 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <p>Campos com <span style="color:var(--ouro)">★</span> são obrigatórios.</p>
   </div>
   <div class="form-card">
+    <!-- TÍTULO (assunto do e-mail de origem; em branco no lançamento manual) -->
+    <div class="field" id="field_titulo" style="margin:0 0 16px;">
+      <label>Título <span style="font-weight:400;font-size:11px;color:var(--cinza);">· referência do e-mail (opcional)</span></label>
+      <input type="text" id="f_titulo" placeholder="Ex.: SIGA NFE E BOLETO REFERENTE AO MES 11/2026" autocomplete="off">
+    </div>
     <!-- ANEXOS (no topo: anexe primeiro e o sistema preenche o lançamento) -->
     <div class="anexo-section" style="margin-top:0;">
       <div class="anexo-section-title">📎 Anexos — Boleto &amp; Nota Fiscal <span style="font-weight:400;font-size:11px;color:var(--cinza);">· anexe primeiro — o sistema lê e preenche; confira os campos em vermelho</span></div>
@@ -978,6 +984,20 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Bandeja de pendentes (itens coletados do e-mail aguardando confirmação) -->
+<div class="modal-overlay" id="bandejaOv">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-header">
+      <div>
+        <h2 style="margin:0;font-size:18px;color:var(--verde);">📥 Pendentes de lançamento</h2>
+        <p style="margin:4px 0 0;font-size:12px;color:var(--cinza);">Itens recebidos por e-mail. Clique em <strong>Lançar</strong> para conferir e completar.</p>
+      </div>
+      <button onclick="fecharBandeja()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--cinza);line-height:1;">×</button>
+    </div>
+    <div id="bandeja-lista" style="padding:16px 24px 24px;"></div>
   </div>
 </div>
 
@@ -2603,6 +2623,8 @@ function relatorioBloqueado() {
   if(btnAud && currentRole === 'gestor') btnAud.style.display = '';   // auditoria: só gestor
   var btnSeg = document.getElementById('btn-seguros');
   if(btnSeg && hasPerm('seguros')) btnSeg.style.display = '';   // seguros: gestor ou quem tiver a permissão
+  var btnPend = document.getElementById('btn-pendentes');
+  if(btnPend){ btnPend.style.display = ''; if(typeof carregarPendentes==='function') carregarPendentes(); }  // bandeja: todos os usuários
   if(hasPerm('configuracoes') && btnConf)  btnConf.style.display  = '';
   // Receitas: visível para TODOS por padrão; só oculta se o gestor
   // marcou bloqueio explícito ('receitas_bloqueado') para o usuário.
@@ -3065,6 +3087,7 @@ async function saveLancamento() {
     correntista:document.getElementById('f_correntista').value,fazenda:faz,
     safra:document.getElementById('f_safra').value,cultura:document.getElementById('f_cultura').value,
     cg,lancador:currentUser||'—',historico:document.getElementById('f_historico').value.trim(),
+    titulo:(document.getElementById('f_titulo')||{value:''}).value.trim()||null,
     forma_pagamento:(document.getElementById('f_forma_pag')||{value:'BOLETO'}).value,
     cnpj:cnpjForn||null,
     chave_pix:(document.getElementById('f_chave_pix')||{value:''}).value.trim()||null,
@@ -3208,6 +3231,8 @@ async function saveLancamento() {
       }
       showToast('✓ Lançamento salvo!');
     }
+    // Se veio da bandeja de pendentes, marca o item como lançado
+    if(window._pendenteAtivo){ try{ await marcarPendenteLancado(window._pendenteAtivo); }catch(e){} window._pendenteAtivo=null; }
     clearForm();
     const fb=document.getElementById('saveFeedback'); fb.classList.add('show'); setTimeout(()=>fb.classList.remove('show'),2500);
     // Todos os fluxos agora atualizam a lista LOCAL (sem rebaixar a base inteira)
@@ -3223,6 +3248,8 @@ async function saveLancamento() {
 
 function clearForm() {
   editingId=null;
+  window._pendenteAtivo=null;   // abandona vínculo com a bandeja
+  var _ft=document.getElementById('f_titulo'); if(_ft) _ft.value='';
   _editBoleto=[]; _editNf=[]; _editComprovante=[];
   _arqs.boleto=[]; _arqs.nf=[]; _arqs.comprovante=[];
   if(typeof cbLimpar === 'function') cbLimpar();
@@ -4719,6 +4746,110 @@ function limparMarcasDoc(){
 document.addEventListener('input', function(e){ if(_docLido && e.target && _ehCampoAtencao(e.target.id)) marcarCamposDoc(); }, true);
 document.addEventListener('change', function(e){ if(_docLido && e.target && _ehCampoAtencao(e.target.id)) marcarCamposDoc(); }, true);
 
+
+/* ═══════════ BANDEJA DE PENDENTES (leitura por e-mail · Fase 1) ═══════════ */
+var _pendentes = [];
+window._pendenteAtivo = null;
+
+async function carregarPendentes(){
+  try{
+    var r = await sb('lancamentos_pendentes?select=*&status=eq.pendente&order=criado_em.desc');
+    _pendentes = Array.isArray(r) ? r : [];
+  }catch(e){ _pendentes = []; }
+  atualizarBadgePend();
+}
+function atualizarBadgePend(){
+  var b = document.getElementById('pend-badge'); if(!b) return;
+  var n = _pendentes.length;
+  b.textContent = n; b.style.display = n ? '' : 'none';
+  b.title = n ? (n + ' item(ns) aguardando lançamento') : '';
+}
+function abrirBandeja(){ carregarPendentes().then(function(){ renderBandeja(); var ov=document.getElementById('bandejaOv'); if(ov) ov.classList.add('open'); }); }
+function fecharBandeja(){ var ov=document.getElementById('bandejaOv'); if(ov) ov.classList.remove('open'); }
+
+function _tipoBadge(tipo){
+  var map={ boleto:['🏦 Boleto','#5d8aa8'], nf:['🧾 Nota fiscal','#4a8c5c'], comprovante:['💸 Comprovante','#c8a84b'], desconhecido:['📎 A conferir','#8a8a7a'] };
+  var x=map[tipo]||map.desconhecido;
+  return '<span style="font-size:10px;font-weight:700;color:#fff;background:'+x[1]+';border-radius:6px;padding:2px 8px;font-family:DM Mono,monospace;">'+x[0]+'</span>';
+}
+function renderBandeja(){
+  var box=document.getElementById('bandeja-lista'); if(!box) return;
+  if(!_pendentes.length){
+    box.innerHTML='<div style="text-align:center;color:var(--cinza);font-size:13px;padding:30px 0;">Nenhum item pendente. 🎉<br><span style="font-size:11px;">Itens recebidos por e-mail aparecem aqui.</span></div>';
+    return;
+  }
+  box.innerHTML=_pendentes.map(function(p){
+    var arqs=Array.isArray(p.arquivos)?p.arquivos:[];
+    var nArq=arqs.length;
+    var dt=p.data_email?new Date(p.data_email).toLocaleDateString('pt-BR'):'';
+    return '<div style="border:1px solid var(--creme-dark);border-radius:12px;padding:14px 16px;margin-bottom:12px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">'+
+      '<div style="flex:1;min-width:220px;">'+
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">'+_tipoBadge(p.tipo)+
+          '<span style="font-size:11px;color:var(--cinza);font-family:DM Mono,monospace;">'+(p.remetente?_escapeHtml(p.remetente):'')+(dt?' · '+dt:'')+'</span></div>'+
+        '<div style="font-weight:600;color:var(--texto);font-size:14px;">'+_escapeHtml(p.titulo||'(sem assunto)')+'</div>'+
+        '<div style="font-size:11px;color:var(--cinza);margin-top:3px;">'+(nArq?('📎 '+nArq+' anexo(s)'):'sem anexo')+(p.origem?(' · '+_escapeHtml(p.origem)):'')+'</div>'+
+      '</div>'+
+      '<div style="display:flex;gap:8px;">'+
+        '<button class="btn btn-primary" style="padding:7px 14px;font-size:12px;" onclick="abrirPendente('+p.id+')">Lançar</button>'+
+        '<button class="btn" style="padding:7px 12px;font-size:12px;background:transparent;color:var(--cinza);border:1.5px solid var(--creme-dark);" onclick="descartarPendente('+p.id+')">Descartar</button>'+
+      '</div>'+
+    '</div>';
+  }).join('');
+}
+
+// Baixa um arquivo do Storage e devolve um File (pra alimentar os leitores)
+async function _pendenteBaixarArquivo(path, nome){
+  var url = await getUrlAnexo(path); if(!url) return null;
+  var resp = await fetch(url); if(!resp.ok) return null;
+  var blob = await resp.blob();
+  return new File([blob], nome || (path.split('/').pop()||'arquivo.pdf'), { type: blob.type || 'application/pdf' });
+}
+
+async function abrirPendente(id){
+  var p = _pendentes.find(function(x){ return x.id===id; }); if(!p) return;
+  clearForm();                                   // começa limpo
+  var ft=document.getElementById('f_titulo'); if(ft) ft.value = p.titulo || '';
+  window._pendenteAtivo = id;                     // vínculo pra marcar lançado ao salvar
+  fecharBandeja();
+  showView('form');
+  try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e){}
+  showToast('📥 Lendo anexos do item…');
+  // Baixa e distribui os anexos nos slots
+  var arqs = Array.isArray(p.arquivos) ? p.arquivos : [];
+  var porSlot = { boleto:[], nf:[], comprovante:[] };
+  for(var i=0;i<arqs.length;i++){
+    var a = arqs[i] || {};
+    var slot = (a.slot==='boleto'||a.slot==='nf'||a.slot==='comprovante') ? a.slot : 'nf';
+    var file = null;
+    try{ file = await _pendenteBaixarArquivo(a.path, a.nome); }catch(e){}
+    if(file){ porSlot[slot].push(file); if(typeof _adicionarArquivos==='function') _adicionarArquivos(slot, [file]); }
+  }
+  // Roda os leitores (NF antes do boleto; comprovante não mistura)
+  try{
+    if(porSlot.comprovante.length){ if(typeof autoLerComprovante==='function') await autoLerComprovante(porSlot.comprovante); }
+    else {
+      if(porSlot.nf.length && typeof autoLerNf==='function') await autoLerNf(porSlot.nf);
+      if(porSlot.boleto.length && typeof autoLerBoleto==='function') await autoLerBoleto(porSlot.boleto);
+    }
+  }catch(e){}
+  showToast('✅ Confira os campos em vermelho e salve.');
+}
+
+async function marcarPendenteLancado(id){
+  await sb('lancamentos_pendentes?id=eq.'+id, { method:'PATCH', body: JSON.stringify({ status:'lancado' }) });
+  _pendentes = _pendentes.filter(function(x){ return x.id!==id; });
+  atualizarBadgePend();
+}
+async function descartarPendente(id){
+  var ok = await confirmar('Descartar este item? Ele sai da bandeja e não vira lançamento.', {titulo:'Descartar pendente', okLabel:'Descartar'});
+  if(!ok) return;
+  try{
+    await sb('lancamentos_pendentes?id=eq.'+id, { method:'PATCH', body: JSON.stringify({ status:'descartado' }) });
+    _pendentes = _pendentes.filter(function(x){ return x.id!==id; });
+    atualizarBadgePend(); renderBandeja();
+    showToast('Item descartado.');
+  }catch(e){ showToast('Erro ao descartar',true); }
+}
 
 /* ═══════════ MÓDULO PIX (QR + COPIA E COLA) ═══════════ */
 /* ===================== PIX (QR + COPIA E COLA) ===================== */
