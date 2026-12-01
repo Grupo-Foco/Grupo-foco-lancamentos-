@@ -340,6 +340,18 @@ input.inp:focus,select.inp:focus{border-color:var(--verde);}
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-excluir">
+  <div class="modal">
+    <h3>Excluir usuário</h3>
+    <p id="modal-excluir-text" style="font-size:14px;color:var(--cinza);margin-bottom:8px;"></p>
+    <p style="font-size:13px;color:var(--vermelho);margin-bottom:20px;">Esta ação remove o acesso do usuário e não pode ser desfeita.</p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="fecharModal('modal-excluir')">Cancelar</button>
+      <button class="btn btn-danger" onclick="confirmarExcluir()">Excluir</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -489,6 +501,8 @@ function renderUsuarios() {
           '<option value="funcionario"' + (u.role==='funcionario'?' selected':'') + '>◦ Funcionário</option>' +
         '</select>' +
         '<button class="btn btn-sm btn-ghost" onclick="abrirModalSenha(\'' + u.login + '\')">🔑 Senha</button>' +
+        (u.login === currentLogin ? '' :
+          '<button class="btn btn-sm btn-danger" onclick="abrirModalExcluir(\'' + u.login + '\')">🗑 Excluir</button>') +
       '</div>' +
     '</div>';
   }).join('');
@@ -506,6 +520,33 @@ async function alterarRole(login, novoRole) {
     renderUsuarios();
     renderAccessTable();
   } catch(e) { toast('Erro ao salvar perfil', true); renderUsuarios(); }
+}
+
+var _excluirLogin = '';
+function abrirModalExcluir(login) {
+  if(login === currentLogin) { toast('Você não pode excluir o próprio usuário', true); return; }
+  _excluirLogin = login;
+  var nome = USERS[login] ? USERS[login].nome : login;
+  document.getElementById('modal-excluir-text').textContent =
+    'Tem certeza que deseja excluir ' + nome + ' (' + login + ')?';
+  document.getElementById('modal-excluir').classList.add('open');
+}
+
+async function confirmarExcluir() {
+  var login = _excluirLogin;
+  if(!login) return;
+  if(login === currentLogin) { fecharModal('modal-excluir'); return; }
+  var nome = USERS[login] ? USERS[login].nome : login;
+  try {
+    await rpc('gf_del_usuario', { p_login: login });
+    delete USERS[login];
+    fecharModal('modal-excluir');
+    _excluirLogin = '';
+    toast('✓ ' + nome + ' excluído');
+    renderUsuarios();
+    renderAccessTable();
+    renderSenhaSelects();
+  } catch(e) { toast('Erro ao excluir usuário', true); }
 }
 
 // ═══════════════════════════════════════════════════
