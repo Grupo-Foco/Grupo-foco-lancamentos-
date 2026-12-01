@@ -755,7 +755,10 @@ function sair() {
     await carregarUsuarios();
   } catch(e) {
     console.error('carregarUsuarios:', e);
-    toast('Erro ao carregar usuários do banco', true);
+    var msg = (e && e.message) ? String(e.message) : String(e);
+    toast('Erro ao carregar usuários: ' + msg.slice(0,120), true);
+    var grid = document.getElementById('user-grid');
+    if(grid) grid.innerHTML = '<div style="padding:16px;border:1.5px solid #c0392b;background:#fdecea;border-radius:10px;color:#c0392b;font-family:DM Mono,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;">⚠ Erro ao carregar usuários do banco (view usuarios_pub):\n\n' + msg.replace(/</g,'&lt;').slice(0,600) + '</div>';
   }
   try { renderUsuarios(); } catch(e) { console.error('renderUsuarios:', e); }
   try { renderSenhaSelects(); } catch(e) { console.error('renderSenhaSelects:', e); }
