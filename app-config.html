@@ -413,6 +413,7 @@ async function rpc(fn, params) {
 
 // Carrega os usuários do banco (view usuarios_pub — sem a senha)
 var USERS = {};
+var _erroUsuarios = '';  // mensagem de erro do último carregamento (p/ mostrar na tela)
 async function carregarUsuarios() {
   var rows = await sb('usuarios_pub?select=login,nome,role,perms,ativo&order=nome.asc', {});
   var result = {};
@@ -465,7 +466,14 @@ function renderUsuarios() {
     };
   });
   document.getElementById('total-users').textContent = users.length + ' usuário(s)';
-  if(!users.length) { grid.innerHTML = '<p style="color:var(--cinza);padding:8px;">Nenhum usuário.</p>'; return; }
+  if(!users.length) {
+    if(_erroUsuarios){
+      grid.innerHTML = '<div style="padding:16px;border:1.5px solid #c0392b;background:#fdecea;border-radius:10px;color:#c0392b;font-family:DM Mono,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;">⚠ Erro ao carregar usuários do banco (view usuarios_pub):\n\n' + _erroUsuarios.replace(/</g,'&lt;').slice(0,600) + '</div>';
+    } else {
+      grid.innerHTML = '<p style="color:var(--cinza);padding:8px;">Nenhum usuário.</p>';
+    }
+    return;
+  }
   grid.innerHTML = users.map(function(u) {
     return '<div class="user-card">' +
       '<div class="user-card-head">' +
@@ -755,10 +763,8 @@ function sair() {
     await carregarUsuarios();
   } catch(e) {
     console.error('carregarUsuarios:', e);
-    var msg = (e && e.message) ? String(e.message) : String(e);
-    toast('Erro ao carregar usuários: ' + msg.slice(0,120), true);
-    var grid = document.getElementById('user-grid');
-    if(grid) grid.innerHTML = '<div style="padding:16px;border:1.5px solid #c0392b;background:#fdecea;border-radius:10px;color:#c0392b;font-family:DM Mono,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;">⚠ Erro ao carregar usuários do banco (view usuarios_pub):\n\n' + msg.replace(/</g,'&lt;').slice(0,600) + '</div>';
+    _erroUsuarios = (e && e.message) ? String(e.message) : String(e);
+    toast('Erro ao carregar usuários: ' + _erroUsuarios.slice(0,120), true);
   }
   try { renderUsuarios(); } catch(e) { console.error('renderUsuarios:', e); }
   try { renderSenhaSelects(); } catch(e) { console.error('renderSenhaSelects:', e); }
