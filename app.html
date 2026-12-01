@@ -2602,7 +2602,7 @@ function relatorioBloqueado() {
   var btnAud = document.getElementById('btn-auditoria');
   if(btnAud && currentRole === 'gestor') btnAud.style.display = '';   // auditoria: só gestor
   var btnSeg = document.getElementById('btn-seguros');
-  if(btnSeg && currentRole === 'gestor') btnSeg.style.display = '';   // seguros: só gestor (por ora)
+  if(btnSeg && hasPerm('seguros')) btnSeg.style.display = '';   // seguros: gestor ou quem tiver a permissão
   if(hasPerm('configuracoes') && btnConf)  btnConf.style.display  = '';
   // Receitas: visível para TODOS por padrão; só oculta se o gestor
   // marcou bloqueio explícito ('receitas_bloqueado') para o usuário.
@@ -2826,7 +2826,11 @@ function salvarParcelas(base, n, boletoPb, nfPb, comprovantePb) {
   for(var j = 0; j < n; j++) {
     var vi = document.getElementById('parc_venc_' + j);
     var li = document.getElementById('parc_val_'  + j);
-    var vp = vi ? vi.value : base.vencimento;
+    // Data da parcela: usa o input; se vazio, calcula a partir do vencimento base (+ j meses); nunca envia ""
+    var vp;
+    if(vi && vi.value) vp = vi.value;
+    else if(base.vencimento) vp = (typeof calcProxVenc === 'function') ? calcProxVenc(base.vencimento, j) : base.vencimento;
+    else vp = null;
     // Calcular valor padrão da parcela caso o input esteja vazio
     var parcValPadrao = parseFloat((base.valor / n).toFixed(2));
     var lv = li && li.value !== '' ? parseFloat(li.value) : parcValPadrao;
@@ -2841,7 +2845,7 @@ function salvarParcelas(base, n, boletoPb, nfPb, comprovantePb) {
     var docParc   = docBase ? docBase + ' (' + (i+1) + '/' + n + ')' : (i+1) + '/' + n;
     var obj = {};
     for(var k in base) obj[k] = base[k];
-    obj.vencimento = vencParc;
+    obj.vencimento = vencParc || null;   // nunca "" (Postgres rejeita data vazia)
     obj.valor      = valorParc;
     obj.documento  = docParc;
     obj.status     = 'A PAGAR';

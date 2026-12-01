@@ -239,8 +239,10 @@ var SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 var TABLE='seguros';
 var currentUser = sessionStorage.getItem('gf_user') || localStorage.getItem('gf_seg_user') || localStorage.getItem('gf_endiv_user') || '';
 var currentRole = sessionStorage.getItem('gf_role') || localStorage.getItem('gf_seg_role') || 'gestor';
+var _segPerms = {}; try{ _segPerms = JSON.parse(sessionStorage.getItem('gf_perms')||'{}'); }catch(e){}
+var podeSeguros = (currentRole==='gestor') || !!(_segPerms && _segPerms.seguros===true);
 if(!currentUser){ window.location.href='index.html'; }
-if(currentRole!=='gestor'){ document.body.innerHTML='<div style="padding:60px;text-align:center;font-family:sans-serif;">Acesso restrito ao gestor.</div>'; }
+if(!podeSeguros){ document.body.innerHTML='<div style="padding:60px;text-align:center;font-family:sans-serif;">Acesso restrito. Você não tem permissão para Seguros.</div>'; }
 
 async function sb(path, opts){
   opts=opts||{};
@@ -511,7 +513,7 @@ function exportarCSV(){
 }
 
 document.getElementById('navUser').textContent=currentUser;
-if(currentRole==='gestor') loadSeguros();
+if(podeSeguros) loadSeguros();
 </script>
 </body>
 </html>
