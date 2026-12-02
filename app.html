@@ -4802,6 +4802,31 @@ function atualizarBadgePend(){
 function abrirBandeja(){ carregarPendentes().then(function(){ renderBandeja(); var ov=document.getElementById('bandejaOv'); if(ov) ov.classList.add('open'); }); }
 function fecharBandeja(){ var ov=document.getElementById('bandejaOv'); if(ov) ov.classList.remove('open'); }
 
+// Classificação dos anexos — vive AQUI (no sistema), não no coletor.
+// Assim ajustes de classificação são deploy central, sem re-colar o script do Gmail.
+function classificarSlotApp(nome, titulo, nAnexos){
+  var n=(nome||'').toLowerCase();
+  if(/comprovante|recibo|\bpix\b|\bted\b|transfer/.test(n)) return 'comprovante';
+  if(/boleto|titulo|cobran|fatura|sua.?conta|claro|vivo|\btim\b|enel|energia|equatorial|celg|sanea|\bagua\b/.test(n)) return 'boleto';
+  if(/nfe|nf-e|danfe|\.xml$|nota|^nf[\s_.\-]/.test(n)) return 'nf';
+  if(nAnexos===1 && titulo){ var a=String(titulo).toLowerCase();
+    if(/comprovante|recibo/.test(a)) return 'comprovante';
+    if(/boleto|fatura|cobran|t.tulo|\bconta\b/.test(a)) return 'boleto'; }
+  return 'nf';
+}
+function _slotDoArquivo(a, titulo, nArq){
+  var s = a && a.slot;
+  if(s==='boleto'||s==='nf'||s==='comprovante') return s;   // compat: pendências antigas já com slot
+  return classificarSlotApp(a && a.nome, titulo, nArq);
+}
+function _tipoGeralApp(arqs, titulo){
+  arqs = Array.isArray(arqs)?arqs:[];
+  var slots = arqs.map(function(a){ return _slotDoArquivo(a, titulo, arqs.length); });
+  if(slots.indexOf('comprovante')>=0) return 'comprovante';
+  if(slots.indexOf('boleto')>=0) return 'boleto';
+  if(slots.indexOf('nf')>=0) return 'nf';
+  return 'desconhecido';
+}
 function _tipoBadge(tipo){
   var map={ boleto:['🏦 Boleto','#5d8aa8'], nf:['🧾 Nota fiscal','#4a8c5c'], comprovante:['💸 Comprovante','#c8a84b'], desconhecido:['📎 A conferir','#8a8a7a'] };
   var x=map[tipo]||map.desconhecido;
@@ -4819,7 +4844,7 @@ function renderBandeja(){
     var dt=p.data_email?new Date(p.data_email).toLocaleDateString('pt-BR'):'';
     return '<div style="border:1px solid var(--creme-dark);border-radius:12px;padding:14px 16px;margin-bottom:12px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">'+
       '<div style="flex:1;min-width:220px;">'+
-        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">'+_tipoBadge(p.tipo)+
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">'+_tipoBadge(p.tipo || _tipoGeralApp(p.arquivos, p.titulo))+
           '<span style="font-size:11px;color:var(--cinza);font-family:DM Mono,monospace;">'+(p.remetente?_escapeHtml(p.remetente):'')+(dt?' · '+dt:'')+'</span></div>'+
         '<div style="font-weight:600;color:var(--texto);font-size:14px;">'+_escapeHtml(p.titulo||'(sem assunto)')+'</div>'+
         '<div style="font-size:11px;color:var(--cinza);margin-top:3px;">'+(nArq?('📎 '+nArq+' anexo(s)'):'sem anexo')+(p.origem?(' · '+_escapeHtml(p.origem)):'')+'</div>'+
@@ -4862,7 +4887,7 @@ async function abrirPendente(id){
   var porSlot = { boleto:[], nf:[], comprovante:[] };
   for(var i=0;i<arqs.length;i++){
     var a = arqs[i] || {};
-    var slot = (a.slot==='boleto'||a.slot==='nf'||a.slot==='comprovante') ? a.slot : 'nf';
+    var slot = _slotDoArquivo(a, p.titulo, arqs.length);
     var file = null;
     try{ file = await _pendenteBaixarArquivo(a.path, a.nome); }catch(e){}
     if(file){ porSlot[slot].push(file); if(typeof _adicionarArquivos==='function') _adicionarArquivos(slot, [file]); }
