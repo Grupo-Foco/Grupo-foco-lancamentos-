@@ -3019,20 +3019,28 @@ function _linhasParaChecar(obj, nParc){
 
 // Checa no SERVIDOR (base inteira, inclui lançamentos de OUTROS usuários) se já
 // existe lançamento com mesmo fornecedor + valor + vencimento. true = pode salvar.
-async function checarDuplicataServidor(forn, linhas){
+async function checarDuplicataServidor(forn, documento, linhas){
   try {
+    // normaliza: remove acento, caixa alta, espaços colapsados (p/ "OPCAO" == "OPÇÃO")
+    var norm=function(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim(); };
     var vals=[]; linhas.forEach(function(x){ if(vals.indexOf(x.valor)<0) vals.push(x.valor); });
     if(!vals.length) return true;
-    var q = TABLE + '?select=id,documento,valor,vencimento,lancador'
-          + '&fornecedor=eq.' + encodeURIComponent((forn||'').toUpperCase())
+    // Busca por VALOR (sem filtrar fornecedor no servidor — acento difere). Confere o resto no cliente.
+    var q = TABLE + '?select=id,documento,valor,vencimento,lancador,fornecedor'
           + '&valor=in.(' + vals.join(',') + ')';
     var rows = await sb(q);
     if(!rows || !rows.length) return true;
+    var nf=norm(forn), nd=norm(documento);
     var hits=[];
     linhas.forEach(function(ln){
       rows.forEach(function(r){
-        if(Math.abs((+r.valor||0)-ln.valor)<0.01 && String(r.vencimento||'')===String(ln.venc) && hits.indexOf(r)<0)
-          hits.push(r);
+        if(hits.indexOf(r)>=0) return;
+        var mesmoValor = Math.abs((+r.valor||0)-ln.valor)<0.01;
+        var mesmoVenc  = String(r.vencimento||'')===String(ln.venc);
+        if(!(mesmoValor && mesmoVenc)) return;
+        var mesmoForn = nf && norm(r.fornecedor)===nf;
+        var mesmoDoc  = nd && r.documento && norm(r.documento)===nd;
+        if(mesmoForn || mesmoDoc) hits.push(r);   // mesmo valor+venc e (mesmo fornecedor OU mesma nota)
       });
     });
     if(!hits.length) return true;
@@ -3094,11 +3102,13 @@ async function saveLancamento() {
     codigo_barras: (typeof pendingCodigoBarras !== 'undefined' && pendingCodigoBarras) ? pendingCodigoBarras : null,
     alterado_por: currentUser || '—'   // auditoria: quem criou/editou
   };
+  // Origem: 'email' se veio da bandeja de pendentes, senão 'manual' (só em lançamento novo)
+  if(!editingId) obj.origem = window._pendenteAtivo ? 'email' : 'manual';
   // ── Verificar duplicata no SERVIDOR (base inteira, inclui outros usuários) ──
   // Cobre lançamento avulso e parcelado (checa parcela a parcela).
   if(!editingId) {
     var _nParcChk = parseInt(document.getElementById('f_parcelas').value) || 1;
-    var _ok = await checarDuplicataServidor(forn, _linhasParaChecar(obj, _nParcChk));
+    var _ok = await checarDuplicataServidor(forn, documento, _linhasParaChecar(obj, _nParcChk));
     if(!_ok) return;
   }
   const btn=document.getElementById('btnSalvar');
@@ -3512,6 +3522,7 @@ function renderTable() {
           var bols = getBoletoPaths(l), nfs = getNfPaths(l);
           var nb = bols.length, nf = nfs.length;
           var s = '';
+          if(String(l.origem||'')==='email') s += '<span title="Veio de e-mail — confira antes de pagar" style="display:inline-block;background:#5d8aa8;color:#fff;border-radius:4px;padding:2px 5px;margin:1px;">✉</span>';
           if(nb) s += '<span title="Ver boleto(s)" onclick="verBoletoLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#1a3d2b;color:#f5f0e8;border-radius:4px;padding:2px 5px;margin:1px;">B'+(nb>1?' '+nb:'')+'</span>';
           if(nf) s += '<span title="Ver nota(s) fiscal(is)" onclick="verNfLinha('+l.id+')" style="cursor:pointer;display:inline-block;background:#b45309;color:#fff;border-radius:4px;padding:2px 4px;margin:1px;">NF'+(nf>1?' '+nf:'')+'</span>';
           var comps = getComprovantePaths(l);
@@ -4378,13 +4389,14 @@ function cbEscolherParcela(parcelas){
 }
 function cbOrdena(linhas){ return linhas.map(cbParse).filter(Boolean).sort((a,b)=>((a.venc&&a.venc.getTime())||0)-((b.venc&&b.venc.getTime())||0)); }
 
+var cbModo = 'multi';   // 'multi' = carnê vira N parcelas | 'single' = paga só uma
 async function autoLerBoleto(files){
   const f=[...files].find(x=>ehPdf(x)||ehImagem(x)); if(!f) return;
   const box=$('cb-preview'); if(box){ box.style.display='block'; box.innerHTML='<div class="cb-load">🔍 Lendo código de barras do boleto…</div>'; }
   try{
     const linhas=await lerCodigosDeArquivo(f);
     if(!linhas.length){ cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
-    cbParcelas=cbOrdena(linhas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
+    cbModo='multi'; cbParcelas=cbOrdena(linhas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
     // beneficiário (fornecedor/CNPJ) a partir do texto do boleto, como reserva se a NF não vier
     if(ehPdf(f)){ try{ _ultBoletoBenef = boletoBeneficiario(await pdfLinhasPorPosicao(f)); }catch(_){} }
     aplicarBoletoNoForm();
@@ -4413,11 +4425,14 @@ function renderCbPreview(){
   const p=cbParcelas[cbIdx]||cbParse(pendingCodigoBarras);
   let sel='';
   if(cbParcelas.length>1){
-    sel=`<select class="cb-sel" onchange="cbPick(this.value)">`+cbParcelas.map((x,i)=>`<option value="${i}" ${i===cbIdx?'selected':''}>Parcela ${i+1}/${cbParcelas.length} — venc ${cbFmtData(x.venc)} — ${money(x.valor)}</option>`).join('')+`</select>`;
+    var _tot=cbParcelas.reduce(function(s,x){return s+(+x.valor||0);},0);
+    sel=`<select class="cb-sel" onchange="cbPick(this.value)">`+
+      `<option value="all" ${cbModo!=='single'?'selected':''}>▣ Lançar as ${cbParcelas.length} parcelas — total ${money(_tot)}</option>`+
+      cbParcelas.map((x,i)=>`<option value="${i}" ${(cbModo==='single'&&i===cbIdx)?'selected':''}>Pagar só a ${i+1}/${cbParcelas.length} — venc ${cbFmtData(x.venc)} — ${money(x.valor)}</option>`).join('')+`</select>`;
   }
   box.innerHTML=`
     <div class="cb-head">🏦 Código de barras detectado</div>
-    ${cbParcelas.length>1?`<div class="cb-msg">Carnê com ${cbParcelas.length} parcelas — selecionei a do vencimento mais próximo. Troque se precisar:</div>${sel}`:''}
+    ${cbParcelas.length>1?`<div class="cb-msg">${cbModo!=='single'?('Carnê com '+cbParcelas.length+' parcelas — lancei as '+cbParcelas.length+' (datas e valores reais). Para pagar só uma, selecione:'):('Pagando só 1 parcela. Para lançar todas, selecione “Lançar as '+cbParcelas.length+'”:')}</div>${sel}`:''}
     <div class="cb-meta">Vencimento <b>${cbFmtData(p&&p.venc)}</b> · ${money(p?p.valor:0)}</div>
     <svg id="cb-svg-form" class="cb-svg"></svg>
     <div class="cb-linha">${cbFmtLinha(pendingCodigoBarras)}</div>
@@ -4428,7 +4443,11 @@ function renderCbPreview(){
     </div>`;
   desenharBarcode('cb-svg-form', pendingCodigoBarras);
 }
-function cbPick(i){ cbIdx=+i; pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview(); if(typeof aplicarBoletoNoForm==='function') aplicarBoletoNoForm(); }
+function cbPick(v){
+  if(v==='all'){ cbModo='multi'; }
+  else { cbModo='single'; cbIdx=+v; pendingCodigoBarras=cbParcelas[cbIdx].linha; }
+  renderCbPreview(); if(typeof aplicarBoletoNoForm==='function') aplicarBoletoNoForm();
+}
 function cbLimpar(){ pendingCodigoBarras=''; cbParcelas=[]; cbIdx=0; const b=$('cb-preview'); if(b){ b.style.display='none'; b.innerHTML=''; } }
 
 async function desenharBarcode(svgId, linha){
@@ -4723,14 +4742,30 @@ async function autoLerComprovante(files){
 
 // Joga valor/vencimento da parcela escolhida do boleto nos campos do form
 function aplicarBoletoNoForm(){
-  var p = (typeof cbParcelas!=='undefined' && cbParcelas) ? cbParcelas[cbIdx] : null; if(!p) return;
-  if(p.venc) setCampoDoc('f_vencimento', dataUTCiso(p.venc), 'boleto');
-  if(p.valor!=null) setCampoDoc('f_valor', Number(p.valor).toFixed(2), 'boleto');
+  if(typeof cbParcelas==='undefined' || !cbParcelas || !cbParcelas.length) return;
+  var multi = (cbParcelas.length>1 && cbModo!=='single');
+  if(multi){
+    // Carnê: lança como N parcelas, com os vencimentos e valores REAIS de cada boleto
+    var total = cbParcelas.reduce(function(s,x){ return s+(+x.valor||0); }, 0);
+    if(cbParcelas[0].venc) setCampoDoc('f_vencimento', dataUTCiso(cbParcelas[0].venc), 'boleto');
+    setCampoDoc('f_valor', total.toFixed(2), 'boleto');
+    var pf=document.getElementById('f_parcelas'); if(pf) pf.value=cbParcelas.length;
+    if(typeof atualizarParcelas==='function') atualizarParcelas();
+    cbParcelas.forEach(function(x,i){
+      var vi=document.getElementById('parc_venc_'+i); if(vi && x.venc) vi.value=dataUTCiso(x.venc);
+      var li=document.getElementById('parc_val_'+i); if(li && x.valor!=null) li.value=Number(x.valor).toFixed(2);
+    });
+  } else {
+    var p = cbParcelas[cbIdx]; if(!p) return;
+    if(p.venc) setCampoDoc('f_vencimento', dataUTCiso(p.venc), 'boleto');
+    if(p.valor!=null) setCampoDoc('f_valor', Number(p.valor).toFixed(2), 'boleto');
+    var pf2=document.getElementById('f_parcelas'); if(pf2) pf2.value='1';
+    if(typeof atualizarParcelas==='function') atualizarParcelas();
+  }
   if(_ultBoletoBenef){
     var forn=document.getElementById('f_fornecedor'); if(forn && !forn.value && _ultBoletoBenef.forn) setCampoDoc('f_fornecedor', _ultBoletoBenef.forn, 'boleto');
     var cnpj=document.getElementById('f_cnpj'); if(cnpj && !cnpj.value && _ultBoletoBenef.cnpj) setCampoDoc('f_cnpj', _ultBoletoBenef.cnpj, 'boleto');
   }
-  if(typeof atualizarParcelas==='function') atualizarParcelas();
   _docLido=true; marcarCamposDoc();
 }
 
