@@ -44,7 +44,7 @@ function coletarEmails() {
         var nome = limparNome(att.getName());
         var path = 'inbox/' + msgId + '/' + a + '_' + nome;
         if (subirArquivo(path, att)) {
-          arquivos.push({ path: path, nome: nome, slot: classificarSlot(nome) });
+          arquivos.push({ path: path, nome: nome, slot: classificarSlot(nome, msg.getSubject(), anexos.length) });
         }
       }
       if (!arquivos.length) continue;                // nada subiu -> nao cria pendencia
@@ -99,11 +99,18 @@ function criarPendencia(dados) {
 }
 
 // --- Classifica o anexo numa das caixas do lancamento ---
-function classificarSlot(nome) {
+// Usa o nome do arquivo; se o nome nao der sinal E o e-mail tiver 1 anexo so,
+// usa o assunto como pista (ex.: "Sua Fatura Claro" -> boleto).
+function classificarSlot(nome, assunto, nAnexos) {
   var n = (nome || '').toLowerCase();
   if (/comprovante|recibo|\bpix\b|\bted\b|transfer/.test(n)) return 'comprovante';
-  if (/boleto|titulo|cobran|fatura/.test(n))                 return 'boleto';
+  if (/boleto|titulo|cobran|fatura|sua.?conta|claro|vivo|\btim\b|enel|energia|equatorial|celg|sanea|\bagua\b/.test(n)) return 'boleto';
   if (/nfe|nf-e|danfe|\.xml$|nota|^nf[\s_.-]/.test(n))       return 'nf';
+  if (nAnexos === 1 && assunto) {   // nome ambiguo + anexo unico -> usa o assunto
+    var a = assunto.toLowerCase();
+    if (/comprovante|recibo/.test(a)) return 'comprovante';
+    if (/boleto|fatura|cobran|t[ií]tulo|\bconta\b/.test(a)) return 'boleto';
+  }
   return 'nf'; // desconhecido -> cai na caixa de NF (o funcionario ajusta se precisar)
 }
 // Tipo geral da pendencia (o que aparece na etiqueta da bandeja)
