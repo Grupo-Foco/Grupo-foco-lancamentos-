@@ -4837,7 +4837,15 @@ async function _pendenteBaixarArquivo(path, nome){
   var url = await getUrlAnexo(path); if(!url) return null;
   var resp = await fetch(url); if(!resp.ok) return null;
   var blob = await resp.blob();
-  return new File([blob], nome || (path.split('/').pop()||'arquivo.pdf'), { type: blob.type || 'application/pdf' });
+  nome = nome || (path.split('/').pop() || 'arquivo.pdf');
+  // O Storage entrega 'application/octet-stream'; força o tipo certo pelo nome
+  // (senão o 'ver' não renderiza o PDF e a pré-visualização falha).
+  var low = nome.toLowerCase(), tipo;
+  if(/\.pdf$/.test(low))                 tipo = 'application/pdf';
+  else if(/\.xml$/.test(low))            tipo = 'text/xml';
+  else if(/\.(png|jpe?g|gif|webp)$/.test(low)) tipo = 'image/' + low.split('.').pop().replace('jpg','jpeg');
+  else                                   tipo = blob.type || 'application/pdf';
+  return new File([blob], nome, { type: tipo });
 }
 
 async function abrirPendente(id){

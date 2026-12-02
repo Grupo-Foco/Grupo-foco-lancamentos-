@@ -78,8 +78,12 @@ function jaColetado(msgId) {
 
 // --- Sobe um anexo pro Storage ---
 function subirArquivo(path, att) {
+  var low = (path || '').toLowerCase();
+  var ct = /\.pdf$/.test(low) ? 'application/pdf'
+         : /\.xml$/.test(low) ? 'text/xml'
+         : (att.getContentType() || 'application/pdf');
   var res = UrlFetchApp.fetch(SB_URL + '/storage/v1/object/' + SB_BUCKET + '/' + encodeURI(path), {
-    method: 'post', contentType: att.getContentType() || 'application/pdf',
+    method: 'post', contentType: ct,
     payload: att.getBytes(), muteHttpExceptions: true,
     headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'x-upsert': 'true' }
   });
