@@ -109,7 +109,7 @@ function classificarSlot(nome, assunto, nAnexos) {
   if (nAnexos === 1 && assunto) {   // nome ambiguo + anexo unico -> usa o assunto
     var a = assunto.toLowerCase();
     if (/comprovante|recibo/.test(a)) return 'comprovante';
-    if (/boleto|fatura|cobran|t[ií]tulo|\bconta\b/.test(a)) return 'boleto';
+    if (/boleto|fatura|cobran|t.tulo|\bconta\b/.test(a)) return 'boleto';
   }
   return 'nf'; // desconhecido -> cai na caixa de NF (o funcionario ajusta se precisar)
 }
