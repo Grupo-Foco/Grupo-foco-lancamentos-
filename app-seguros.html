@@ -196,7 +196,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
         <div class="f two"><label>Corretor / Empresa</label><input id="r-corretor"></div>
         <div class="f full"><label>Observação da renovação</label><textarea id="r-obs" rows="2"></textarea></div>
         <div class="f full"><label>Boleto (PDF/imagem)</label><input id="r-boleto" type="file" accept=".pdf,.png,.jpg,.jpeg"></div>
-        <div class="f full"><label>Nota fiscal (PDF/XML/imagem)</label><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml"></div>
+        <div class="f full"><label>Apólice (PDF/imagem)</label><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml"></div>
       </div>
       <div id="renov-hist" style="margin-top:16px;"></div>
     </div>
@@ -271,14 +271,29 @@ function badgeDe(st){
 function fmtData(v){ if(!v) return '—'; var p=v.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 function fmtR(v){ return (v==null||v==='')?'—':'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0}); }
 
-var seguros=[], filtroStatus='', filtroRenov=false, renovadosSet={};
+var seguros=[], filtroStatus='', filtroRenov=false, renovadosSet={}, renovAnexos={};
 async function carregarRenovados(){
   try{
-    var rr = await sb('seguros_renovacoes?select=seguro_id');
-    renovadosSet={}; (rr||[]).forEach(function(r){ renovadosSet[r.seguro_id]=1; });
-  }catch(e){ renovadosSet={}; }
+    // mais recente primeiro: guarda o 1º boleto/apólice que aparecer por seguro
+    var rr = await sb('seguros_renovacoes?select=seguro_id,boleto_path,nota_path,renovado_em&order=renovado_em.desc');
+    renovadosSet={}; renovAnexos={};
+    (rr||[]).forEach(function(r){
+      renovadosSet[r.seguro_id]=1;
+      var a = renovAnexos[r.seguro_id] || (renovAnexos[r.seguro_id]={});
+      if(!a.b && r.boleto_path) a.b = r.boleto_path;   // B = boleto
+      if(!a.a && r.nota_path)   a.a = r.nota_path;     // A = apólice (campo nota_path)
+    });
+  }catch(e){ renovadosSet={}; renovAnexos={}; }
   var n=Object.keys(renovadosSet).length;
   var el=document.getElementById('t-renov'); if(el) el.textContent=n+' renovados';
+}
+// Selos B (boleto) e A (apólice) na lista principal — clicáveis, como nos lançamentos
+function selosSeg(id){
+  var a = renovAnexos[id]; if(!a) return '';
+  var s='';
+  if(a.b) s += ' <span title="Ver boleto" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.b+'\')" style="display:inline-block;cursor:pointer;background:#2d5c3f;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;font-family:DM Mono,monospace;">B</span>';
+  if(a.a) s += ' <span title="Ver apólice" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.a+'\')" style="display:inline-block;cursor:pointer;background:#c8a84b;color:#1a1a14;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;font-family:DM Mono,monospace;">A</span>';
+  return s;
 }
 function toggleRenov(){
   filtroRenov=!filtroRenov;
@@ -357,7 +372,7 @@ function render(){
     var st=statusDe(s); var d=diasPara(s.vigencia);
     var tr=document.createElement('tr'); tr.onclick=function(){ abrirEditor(s.id); };
     tr.innerHTML='<td>'+badgeDe(st)+'</td><td class="r">'+(d==null?'—':d)+'</td><td>'+fmtData(s.vigencia)+'</td>'+
-      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
+      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+selosSeg(s.id)+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
       '<td>'+(s.fazenda||'—')+'</td><td>'+(s.seguradora||'—')+'</td><td>'+(s.corretor||'—')+'</td>'+
       '<td>'+(s.apolice||'—')+'</td><td class="r">'+fmtR(s.valor_segurado)+'</td>';
     tb.appendChild(tr);
@@ -490,7 +505,7 @@ async function carregarHistorico(id){
       var dt = r.renovado_em ? new Date(r.renovado_em).toLocaleDateString('pt-BR') : '';
       var anexos='';
       if(r.boleto_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.boleto_path+'\')" style="color:var(--verde-light);font-weight:600;">📄 boleto</a>';
-      if(r.nota_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.nota_path+'\')" style="color:var(--verde-light);font-weight:600;">🧾 nota</a>';
+      if(r.nota_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.nota_path+'\')" style="color:var(--verde-light);font-weight:600;">📑 apólice</a>';
       return '<div style="font-size:12px;border-top:1px solid var(--creme-dark);padding:7px 0;">'+
         fmtData(r.vigencia_anterior)+' → <b>'+fmtData(r.vigencia_nova)+'</b>'+
         ' &nbsp;·&nbsp; apólice '+(r.apolice_nova||'—')+
