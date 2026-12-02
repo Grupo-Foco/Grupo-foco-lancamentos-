@@ -18,6 +18,10 @@
 body{font-family:'DM Sans',sans-serif;background:var(--creme);color:var(--texto);}
 .nav{background:var(--verde);color:var(--creme);padding:12px 22px;display:flex;align-items:center;gap:18px;position:sticky;top:0;z-index:100;}
 .nav .logo{width:40px;height:40px;background:#fff;border-radius:9px;padding:4px;object-fit:contain;flex:0 0 auto;}
+.selos{display:inline-flex;gap:4px;}
+.selos .sl{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:4px;font-size:10px;font-weight:700;font-family:'DM Mono',monospace;}
+.selos .sl.b{background:#2d5c3f;color:#fff;cursor:pointer;} .selos .sl.a{background:#c8a84b;color:#1a1a14;cursor:pointer;}
+.selos .sl:hover{filter:brightness(1.12);}
 .ic{width:15px;height:15px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-right:6px;}
 .btn .ic,.nav button .ic{margin-right:5px;}
 /* modal de confirmação */
@@ -37,18 +41,16 @@ body{font-family:'DM Sans',sans-serif;background:var(--creme);color:var(--texto)
 .wrap{max-width:1360px;margin:0 auto;padding:22px;}
 h1{font-family:'Syne';font-weight:800;font-size:26px;color:var(--verde);margin-bottom:16px;}
 /* KPIs */
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px;}
-.kpi{background:var(--branco);border-radius:16px;padding:18px;border:1px solid var(--creme-dark);box-shadow:0 2px 10px rgba(26,58,42,.05);position:relative;overflow:hidden;transition:transform .15s ease,box-shadow .15s ease;}
-.kpi:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(26,58,42,.11);}
-.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--ouro);}
-.kpi .kico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(200,168,75,.16);color:var(--ouro-dark);margin-bottom:13px;}
-.kpi .kico svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.kpi .l{font-family:'DM Mono';font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--cinza);margin-bottom:5px;}
-.kpi .v{font-family:'Syne';font-weight:800;font-size:27px;color:var(--verde);line-height:1.05;white-space:nowrap;}
-.kpi.red::before{background:var(--erro);} .kpi.red .kico{background:rgba(192,57,43,.13);color:var(--erro);} .kpi.red .v{color:var(--erro);}
-.kpi.amber::before{background:var(--amber);} .kpi.amber .kico{background:rgba(217,148,7,.16);color:var(--amber);} .kpi.amber .v{color:var(--amber);}
-.kpi.grey::before{background:var(--cinza);} .kpi.grey .kico{background:rgba(138,138,122,.16);color:var(--cinza);} .kpi.grey .v{color:var(--cinza);}
-.kpi.green::before{background:var(--verde-light);} .kpi.green .kico{background:rgba(74,140,92,.16);color:var(--verde-light);}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px;}
+.kpi{background:var(--branco);border:1px solid var(--creme-dark);border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;}
+.kpi .kico{grid-row:1;width:auto;height:auto;background:none;color:var(--cinza);display:flex;}
+.kpi .kico svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.kpi .l{grid-row:1;font-family:'DM Mono';font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--cinza);}
+.kpi .v{grid-column:1/-1;font-family:'DM Sans';font-weight:600;font-size:22px;color:var(--verde);line-height:1.2;margin-top:6px;white-space:nowrap;}
+.kpi.red .kico,.kpi.red .v{color:var(--erro);}
+.kpi.amber .kico,.kpi.amber .v{color:var(--amber);}
+.kpi.grey .v{color:var(--cinza);}
+.kpi.green .kico{color:var(--verde-light);}
 /* status buttons */
 .stbtns{display:flex;gap:9px;margin-bottom:16px;flex-wrap:wrap;}
 .stbtn{border:1.5px solid var(--creme-dark);background:var(--branco);border-radius:22px;padding:8px 16px;cursor:pointer;font-family:'DM Sans';font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px;transition:all .15s;}
@@ -68,6 +70,7 @@ h1{font-family:'Syne';font-weight:800;font-size:26px;color:var(--verde);margin-b
 table{width:100%;border-collapse:collapse;font-size:13px;}
 thead th{background:var(--verde);color:var(--creme);font-family:'DM Mono';font-size:10px;letter-spacing:.05em;text-transform:uppercase;padding:11px 10px;text-align:left;font-weight:500;}
 tbody td{padding:10px;border-top:1px solid var(--creme-dark);}
+td.nowrap{white-space:nowrap;}
 tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 .badge{display:inline-block;border-radius:11px;padding:3px 10px;font-size:11px;font-weight:700;color:#fff;white-space:nowrap;}
 .b-venc{background:var(--erro);} .b-breve{background:var(--amber);} .b-vig{background:var(--sucesso);} .b-sem{background:var(--cinza);} .b-semdata{background:#b8961f;}
@@ -87,6 +90,8 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 .f input[type=file]{padding:7px 9px;font-size:12px;background:var(--creme);}
 .f input:focus,.f select:focus,.f textarea:focus{border-color:var(--verde-light);}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;}
+.f label.chk{font-family:'DM Sans';font-size:13px;letter-spacing:0;text-transform:none;color:var(--texto);margin:4px 0 0;cursor:pointer;}
+.f .chk input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:none;cursor:pointer;}
 .modal .foot{padding:14px 22px;border-top:1px solid var(--creme-dark);display:flex;justify-content:flex-end;gap:10px;}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--verde);color:var(--creme);padding:12px 22px;border-radius:10px;font-size:14px;z-index:900;opacity:0;transition:opacity .25s;pointer-events:none;}
 .toast.show{opacity:1;}
@@ -137,7 +142,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
   <div class="card">
     <table>
       <thead><tr>
-        <th>Status</th><th>Dias</th><th>Vigência</th><th>Item</th><th>Categoria</th>
+        <th>Status</th><th>Dias</th><th>Vigência</th><th>Item</th><th>Docs</th><th>Categoria</th>
         <th>Proprietário</th><th>Fazenda</th><th>Seguradora</th><th>Corretor</th><th>Apólice</th><th class="r">Valor seg.</th>
       </tr></thead>
       <tbody id="tbody"></tbody>
@@ -289,12 +294,12 @@ async function carregarRenovados(){
 }
 // Selos B (boleto) e A (apólice) na lista principal — clicáveis, como nos lançamentos
 function selosSeg(id){
-  var a = renovAnexos[id]; if(!a) return '';
-  var s='';
-  if(a.b) s += ' <span title="Ver boleto" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.b+'\')" style="display:inline-block;cursor:pointer;background:#2d5c3f;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;font-family:DM Mono,monospace;">B</span>';
-  if(a.a) s += ' <span title="Ver apólice" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.a+'\')" style="display:inline-block;cursor:pointer;background:#c8a84b;color:#1a1a14;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;font-family:DM Mono,monospace;">A</span>';
-  return s;
+  var a = renovAnexos[id]||{};
+  var b = a.b ? '<span class="sl b" title="Ver boleto" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.b+'\')">B</span>' : '<span class="sl"></span>';
+  var p = a.a ? '<span class="sl a" title="Ver apólice" onclick="event.stopPropagation();abrirAnexoSeg(\''+a.a+'\')">A</span>' : '<span class="sl"></span>';
+  return '<span class="selos">'+b+p+'</span>';
 }
+
 function toggleRenov(){
   filtroRenov=!filtroRenov;
   document.getElementById('sb-renov').classList.toggle('on',filtroRenov);
@@ -372,7 +377,7 @@ function render(){
     var st=statusDe(s); var d=diasPara(s.vigencia);
     var tr=document.createElement('tr'); tr.onclick=function(){ abrirEditor(s.id); };
     tr.innerHTML='<td>'+badgeDe(st)+'</td><td class="r">'+(d==null?'—':d)+'</td><td>'+fmtData(s.vigencia)+'</td>'+
-      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+selosSeg(s.id)+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
+      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+'</td><td class="nowrap">'+selosSeg(s.id)+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
       '<td>'+(s.fazenda||'—')+'</td><td>'+(s.seguradora||'—')+'</td><td>'+(s.corretor||'—')+'</td>'+
       '<td>'+(s.apolice||'—')+'</td><td class="r">'+fmtR(s.valor_segurado)+'</td>';
     tb.appendChild(tr);
