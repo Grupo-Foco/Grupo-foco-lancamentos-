@@ -146,6 +146,18 @@ textarea{resize:vertical;min-height:80px;}
 .filter-group label{font-size:9px;}
 .filter-group select,.filter-group input{padding:7px 10px;font-size:13px;}
 .filter-search{flex:2;min-width:200px;}
+/* ── Filtro multi-seleção (estilo Excel) ── */
+.ms{position:relative;}
+.ms-btn{width:100%;box-sizing:border-box;text-align:left;background:#fff;border:1px solid #d8d4ca;border-radius:8px;padding:8px 10px;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.ms-btn:hover{border-color:#2d6a4f;}
+.ms-btn .ms-caret{opacity:.55;font-size:11px;}
+.ms-pop{position:absolute;z-index:60;top:calc(100% + 4px);left:0;min-width:240px;background:#fff;border:1px solid #d8d4ca;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:6px;max-height:340px;overflow:auto;}
+.ms-srch{width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;border:1px solid #e5e2da;border-radius:6px;font:inherit;}
+.ms-actions{display:flex;gap:12px;padding:2px 6px 8px;border-bottom:1px solid #eee;margin-bottom:4px;}
+.ms-actions a{color:#2d6a4f;cursor:pointer;font-size:12px;text-decoration:underline;}
+.ms-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px;}
+.ms-row:hover{background:#f3f1ec;}
+.ms-row input{cursor:pointer;margin:0;}
 .table-wrapper{background:var(--branco);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;}
 .table-toolbar{padding:14px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--creme-dark);}
 .table-count{font-family:'DM Mono',monospace;font-size:11px;color:var(--cinza);}
@@ -875,8 +887,26 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <div class="filter-group filter-search"><label>Buscar</label><input type="text" id="filter-search" placeholder="Fornecedor, histórico, NF…" oninput="aplicarFiltrosDebounced()"></div>
     <div class="filter-group"><label>Status</label><select id="filter-status" onchange="aplicarFiltros()"><option value="">Todos</option><option>A PAGAR</option><option>PAGO</option></select></div>
     <div class="filter-group"><label>Forma Pgto</label><select id="filter-forma" onchange="aplicarFiltros()"><option value="">Todas</option><option value="BOLETO">🏦 Boleto</option><option value="PIX">⚡ PIX</option><option value="CHEQUE">📝 Cheque</option><option value="OUTRO">Outro</option></select></div>
-    <div class="filter-group"><label>Fazenda</label><select id="filter-fazenda" onchange="aplicarFiltros()"><option value="">Todas</option><option>ARMAZÉM</option><option>AVIÃO</option><option>BRASIL</option><option>CASA JOÃO E NEILA</option><option>ESCRITÓRIO - GO</option><option>LAGEADO</option><option>MAYARA</option><option>RATEIO</option><option>SANTA ANGELINA</option><option>SÃO BENTO</option></select></div>
-    <div class="filter-group"><label>Conta Gerencial</label><select id="filter-cg" onchange="aplicarFiltros()"><option value="">Todas</option></select></div>
+    <div class="filter-group"><label>Fazenda</label>
+      <div class="ms" id="ms-fazenda">
+        <button type="button" class="ms-btn" onclick="msToggle('fazenda',event)"><span id="ms-fazenda-lbl">Todas</span><span class="ms-caret">▾</span></button>
+        <div class="ms-pop" id="ms-fazenda-pop" hidden>
+          <input type="text" class="ms-srch" placeholder="filtrar…" oninput="msSearch('fazenda',this.value)">
+          <div class="ms-actions"><a onclick="msAll('fazenda')">Marcar todas</a><a onclick="msNone('fazenda')">Limpar</a></div>
+          <div class="ms-list" id="ms-fazenda-list"></div>
+        </div>
+      </div>
+    </div>
+    <div class="filter-group"><label>Conta Gerencial</label>
+      <div class="ms" id="ms-cg">
+        <button type="button" class="ms-btn" onclick="msToggle('cg',event)"><span id="ms-cg-lbl">Todas</span><span class="ms-caret">▾</span></button>
+        <div class="ms-pop" id="ms-cg-pop" hidden>
+          <input type="text" class="ms-srch" placeholder="filtrar…" oninput="msSearch('cg',this.value)">
+          <div class="ms-actions"><a onclick="msAll('cg')">Marcar todas</a><a onclick="msNone('cg')">Limpar</a></div>
+          <div class="ms-list" id="ms-cg-list"></div>
+        </div>
+      </div>
+    </div>
     
     <div class="filter-group"><label>Vencimento — De</label>
       <div class="dm-wrap">
@@ -1290,7 +1320,8 @@ async function buscarPaginado(qs){
 function temFiltroAtivo(){
   var dataAtiva = dmGetISO('filter-venc-ini') || dmGetISO('filter-venc-fim') || dmGetISO('filter-data-lanc');
   if(dataAtiva) return true;
-  return ['filter-search','filter-status','filter-forma','filter-fazenda','filter-cg']
+  if(msSel.fazenda.size || msSel.cg.size) return true;
+  return ['filter-search','filter-status','filter-forma']
     .some(function(id){ var el=document.getElementById(id); return el && el.value; });
 }
 
@@ -1323,8 +1354,8 @@ function montarQueryFiltros(){
   var parts=['order=vencimento.asc'];
   var g=function(id){ var el=document.getElementById(id); return el?el.value:''; };
   var status=g('filter-status'); if(status) parts.push('status=eq.'+encodeURIComponent(status));
-  var fazenda=g('filter-fazenda'); if(fazenda) parts.push('fazenda=eq.'+encodeURIComponent(fazenda));
-  var cg=g('filter-cg'); if(cg) parts.push('cg=eq.'+encodeURIComponent(cg));
+  if(msSel.fazenda.size) parts.push(msInCond('fazenda', msSel.fazenda));
+  if(msSel.cg.size) parts.push(msInCond('cg', msSel.cg));
   var vi=dmGetISO('filter-venc-ini'); if(vi) parts.push('vencimento=gte.'+vi);
   var vf=dmGetISO('filter-venc-fim'); if(vf) parts.push('vencimento=lte.'+vf);
   var dl=dmGetISO('filter-data-lanc'); if(dl) parts.push('data_doc=eq.'+dl);
@@ -3308,8 +3339,74 @@ function resetAnexos() {
 }
 
 // ── PAINEL ──
+// ── Filtros multi-seleção (estilo Excel): Fazenda e Conta Gerencial ──
+var msSel = { fazenda:new Set(), cg:new Set() };
+var FAZENDAS_FIXAS = ['ARMAZÉM','AVIÃO','BRASIL','CASA JOÃO E NEILA','ESCRITÓRIO - GO','LAGEADO','MAYARA','RATEIO','SANTA ANGELINA','SÃO BENTO'];
+// Monta a lista de checkboxes de um filtro, refletindo o que já está selecionado
+function msBuild(key, valores){
+  var box=document.getElementById('ms-'+key+'-list'); if(!box) return;
+  var sel=msSel[key];
+  box.innerHTML = valores.map(function(v){
+    var ck = sel.has(v) ? ' checked' : '';
+    var vid = String(v).replace(/"/g,'&quot;');
+    return '<label class="ms-row"><input type="checkbox" value="'+vid+'"'+ck+' onchange="msOnChange(\''+key+'\',this)"><span>'+esc(v)+'</span></label>';
+  }).join('');
+  msLabel(key);
+}
+function msOnChange(key, el){
+  if(el.checked) msSel[key].add(el.value); else msSel[key].delete(el.value);
+  msLabel(key); aplicarFiltros();
+}
+function msLabel(key){
+  var lbl=document.getElementById('ms-'+key+'-lbl'); if(!lbl) return;
+  var n=msSel[key].size;
+  lbl.textContent = n===0 ? 'Todas' : (n===1 ? [...msSel[key]][0] : n+' selecionadas');
+}
+function msToggle(key, ev){
+  if(ev) ev.stopPropagation();
+  var pop=document.getElementById('ms-'+key+'-pop'); if(!pop) return;
+  var abrir = pop.hasAttribute('hidden');
+  document.querySelectorAll('.ms-pop').forEach(function(p){ p.setAttribute('hidden',''); });
+  if(abrir) pop.removeAttribute('hidden');
+}
+function msAll(key){
+  document.querySelectorAll('#ms-'+key+'-list input[type=checkbox]').forEach(function(c){ c.checked=true; msSel[key].add(c.value); });
+  msLabel(key); aplicarFiltros();
+}
+function msNone(key){
+  msSel[key].clear();
+  document.querySelectorAll('#ms-'+key+'-list input[type=checkbox]').forEach(function(c){ c.checked=false; });
+  msLabel(key); aplicarFiltros();
+}
+// Limpa só o estado + UI (quem chama já re-filtra)
+function msClear(key){
+  msSel[key].clear();
+  document.querySelectorAll('#ms-'+key+'-list input[type=checkbox]').forEach(function(c){ c.checked=false; });
+  msLabel(key);
+}
+function msSearch(key, termo){
+  var t=(termo||'').toLowerCase();
+  document.querySelectorAll('#ms-'+key+'-list .ms-row').forEach(function(r){
+    r.style.display = r.textContent.toLowerCase().indexOf(t)>=0 ? '' : 'none';
+  });
+}
+// Condição PostgREST: campo IN (v1,v2,…) para a busca no servidor
+function msInCond(field, set){
+  var raw='in.('+[...set].map(function(v){ return '"'+String(v).replace(/"/g,'""')+'"'; }).join(',')+')';
+  return field+'='+encodeURIComponent(raw);
+}
+// Fecha os popovers ao clicar fora
+document.addEventListener('click', function(e){
+  if(e.target.closest('.ms')) return;
+  document.querySelectorAll('.ms-pop').forEach(function(p){ p.setAttribute('hidden',''); });
+});
+function populateFazendaFilter(){
+  var fz = FAZENDAS_FIXAS.slice();
+  try{ [...new Set(lancamentos.map(function(l){return l.fazenda;}).filter(Boolean))].forEach(function(f){ if(fz.indexOf(f)<0) fz.push(f); }); }catch(e){}
+  msSel.fazenda.forEach(function(v){ if(fz.indexOf(v)<0) msSel.fazenda.delete(v); });
+  msBuild('fazenda', fz);
+}
 function populateCGFilter() {
-  const sel=document.getElementById('filter-cg'), cur=sel.value;
   // Usa a lista fixa do formulário (plano de contas completo), não só o que está carregado
   var cgs=[];
   var src=document.getElementById('f_cg');
@@ -3317,7 +3414,9 @@ function populateCGFilter() {
              .filter(v=>v && v.indexOf('Selecionar')<0 && v.indexOf('──')<0); }
   if(!cgs.length){ cgs=[...new Set(lancamentos.map(l=>l.cg).filter(Boolean))].sort(); }
   cgs=[...new Set(cgs)];
-  sel.innerHTML='<option value="">Todas</option>'+cgs.map(c=>`<option${c===cur?' selected':''}>${c}</option>`).join('');
+  msSel.cg.forEach(function(v){ if(cgs.indexOf(v)<0) msSel.cg.delete(v); });
+  msBuild('cg', cgs);
+  populateFazendaFilter();
 }
 
 // Debounce: espera o usuário parar de digitar antes de filtrar (evita refiltrar a cada tecla)
@@ -3420,6 +3519,7 @@ function filtrarVenceHoje(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
+  msClear('fazenda'); msClear('cg');
   dmSetISO('filter-venc-ini', hoje);
   dmSetISO('filter-venc-fim', hoje);
   aplicarFiltros();
@@ -3430,6 +3530,7 @@ function filtrarVencidos(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
+  msClear('fazenda'); msClear('cg');
   dmSetISO('filter-venc-ini', '');
   dmSetISO('filter-venc-fim', ontem);
   aplicarFiltros();
@@ -3440,6 +3541,7 @@ function filtrarVenceAmanha(){
     var el = document.getElementById(id); if(el) el.value = '';
   });
   var st = document.getElementById('filter-status'); if(st) st.value = 'A PAGAR';
+  msClear('fazenda'); msClear('cg');
   dmSetISO('filter-venc-ini', amanha);
   dmSetISO('filter-venc-fim', amanha);
   aplicarFiltros();
@@ -3450,8 +3552,7 @@ function applyFilters() {
   const search=document.getElementById('filter-search')?.value.toLowerCase()||'';
   const status=document.getElementById('filter-status')?.value||'';
   const forma=document.getElementById('filter-forma')?.value||'';
-  const fazenda=document.getElementById('filter-fazenda')?.value||'';
-  const cg=document.getElementById('filter-cg')?.value||'';
+  const fazSet=msSel.fazenda, cgSet=msSel.cg;
   const vencIni=dmGetISO('filter-venc-ini');
   const vencFim=dmGetISO('filter-venc-fim');
   const dataLanc=dmGetISO('filter-data-lanc');
@@ -3466,8 +3567,8 @@ function applyFilters() {
       if(forma==='OUTRO') { if(fp==='BOLETO'||fp==='PIX'||fp==='CHEQUE') return false; }
       else if(fp!==forma) return false;
     }
-    if(fazenda&&l.fazenda!==fazenda) return false;
-    if(cg&&l.cg!==cg) return false;
+    if(fazSet.size && !fazSet.has(l.fazenda)) return false;
+    if(cgSet.size && !cgSet.has(l.cg)) return false;
     if(vencIni) {
       var lv = (l.vencimento||'').substring(0,10);
       if(!lv || lv < vencIni) return false;
@@ -3578,6 +3679,7 @@ function clearFilters() {
   ['filter-search','filter-status','filter-forma','filter-fazenda','filter-cg','filter-venc-ini','filter-venc-fim','filter-data-lanc'].forEach(id=>{
     var el = document.getElementById(id); if(el) el.value='';
   });
+  msClear('fazenda'); msClear('cg');
   var ca = document.getElementById('checkAll'); if(ca) ca.checked = false;
   aplicarFiltros(); // volta à janela (período) e re-renderiza
 }
