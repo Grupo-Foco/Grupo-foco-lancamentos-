@@ -4493,14 +4493,20 @@ function cbOrdena(linhas){ return linhas.map(cbParse).filter(Boolean).sort((a,b)
 
 var cbModo = 'multi';   // 'multi' = carnê vira N parcelas | 'single' = paga só uma
 async function autoLerBoleto(files){
-  const f=[...files].find(x=>ehPdf(x)||ehImagem(x)); if(!f) return;
-  const box=$('cb-preview'); if(box){ box.style.display='block'; box.innerHTML='<div class="cb-load">🔍 Lendo código de barras do boleto…</div>'; }
+  const pdfs=[...files].filter(x=>ehPdf(x)||ehImagem(x)); if(!pdfs.length) return;
+  const box=$('cb-preview'); if(box){ box.style.display='block'; box.innerHTML='<div class="cb-load">🔍 Lendo código(s) de barras do(s) boleto(s)…</div>'; }
   try{
-    const linhas=await lerCodigosDeArquivo(f);
-    if(!linhas.length){ cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
-    cbModo='multi'; cbParcelas=cbOrdena(linhas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
-    // beneficiário (fornecedor/CNPJ) a partir do texto do boleto, como reserva se a NF não vier
-    if(ehPdf(f)){ try{ _ultBoletoBenef = boletoBeneficiario(await pdfLinhasPorPosicao(f)); }catch(_){} }
+    // Lê TODOS os boletos (ex.: 3 PDFs separados = 3 parcelas), juntando as linhas digitáveis
+    let todas=[];
+    for(const f of pdfs){ try{ const ls=await lerCodigosDeArquivo(f); if(ls&&ls.length) todas=todas.concat(ls); }catch(_){} }
+    // remove linhas repetidas (mesmo boleto anexado 2x) comparando os dígitos
+    const vistos=new Set();
+    todas=todas.filter(function(l){ const d=cbDigits(l); if(!d||vistos.has(d)) return false; vistos.add(d); return true; });
+    if(!todas.length){ cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
+    cbModo='multi'; cbParcelas=cbOrdena(todas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
+    // beneficiário (fornecedor/CNPJ) a partir do 1º boleto, como reserva se a NF não vier
+    const f0=pdfs.find(ehPdf);
+    if(f0){ try{ _ultBoletoBenef = boletoBeneficiario(await pdfLinhasPorPosicao(f0)); }catch(_){} }
     aplicarBoletoNoForm();
   }catch(e){ cbManualUI('Leitura automática indisponível (sem internet?). Cole a linha digitável:'); }
 }
