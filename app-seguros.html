@@ -142,7 +142,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
   <div class="card">
     <table>
       <thead><tr>
-        <th>Status</th><th>Dias</th><th>Vigência</th><th>Item</th><th>Docs</th><th>Categoria</th>
+        <th>Status</th><th>Dias</th><th>Vigência</th><th>Item</th><th>Chassi</th><th>Docs</th><th>Categoria</th>
         <th>Proprietário</th><th>Fazenda</th><th>Seguradora</th><th>Corretor</th><th>Apólice</th><th class="r">Valor seg.</th>
       </tr></thead>
       <tbody id="tbody"></tbody>
@@ -368,6 +368,9 @@ function filtrados(){
     return true;
   });
 }
+// Chassi abreviado: 4 primeiros + … + 4 últimos (curto mostra inteiro); completo no hover
+function chassiAbrev(c){ c=(c||'').replace(/\s+/g,''); if(!c) return '—'; return c.length<=9 ? c : c.slice(0,4)+'…'+c.slice(-4); }
+function chassiCell(s){ var c=(s.chassi||'').replace(/\s+/g,''); var t=c?(' title="'+c.replace(/"/g,'&quot;')+'"'):''; return '<td class="nowrap"'+t+'>'+chassiAbrev(c)+'</td>'; }
 function render(){
   var list=filtrados();
   var ord={'VENCIDO':0,'VENCE EM BREVE':1,'SEM DATA':2,'VIGENTE':3,'SEM SEGURO':4};
@@ -377,7 +380,7 @@ function render(){
     var st=statusDe(s); var d=diasPara(s.vigencia);
     var tr=document.createElement('tr'); tr.onclick=function(){ abrirEditor(s.id); };
     tr.innerHTML='<td>'+badgeDe(st)+'</td><td class="r">'+(d==null?'—':d)+'</td><td>'+fmtData(s.vigencia)+'</td>'+
-      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+'</td><td class="nowrap">'+selosSeg(s.id)+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
+      '<td><b>'+(s.item||'—')+'</b>'+(renovadosSet[s.id]?' <span title="Renovado" style="color:var(--verde-light);font-weight:700;">↻</span>':'')+'</td>'+chassiCell(s)+'<td class="nowrap">'+selosSeg(s.id)+'</td><td>'+(s.categoria||'—')+'</td><td>'+(s.proprietario||'—')+'</td>'+
       '<td>'+(s.fazenda||'—')+'</td><td>'+(s.seguradora||'—')+'</td><td>'+(s.corretor||'—')+'</td>'+
       '<td>'+(s.apolice||'—')+'</td><td class="r">'+fmtR(s.valor_segurado)+'</td>';
     tb.appendChild(tr);
