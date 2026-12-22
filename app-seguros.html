@@ -97,6 +97,16 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 .toast.show{opacity:1;}
 .muted{color:var(--cinza);font-size:12px;}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr);}.grid{grid-template-columns:1fr;}.f.two{grid-column:auto;}}
+.arq{display:flex;gap:8px;align-items:center;}.arq input{flex:1;min-width:0;}
+.olho{border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer;white-space:nowrap;}
+#verOv{display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.88);flex-direction:column;}
+#verOv.open{display:flex;}
+#verOv .vtop{display:flex;gap:10px;align-items:center;padding:12px 16px;color:#fff;}
+#verNome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+#verOv .vtop a,#verOv .vtop button{color:#fff;background:rgba(255,255,255,.18);border:none;border-radius:8px;padding:8px 14px;font:inherit;text-decoration:none;cursor:pointer;white-space:nowrap;}
+#verCorpo{flex:1;min-height:0;margin:0 16px 16px;background:#fff;border-radius:10px;overflow:hidden;}
+#verCorpo iframe,#verCorpo img{width:100%;height:100%;border:none;object-fit:contain;display:block;}
+#verCorpo .sem{padding:40px;text-align:center;color:#555;}
 </style>
 </head>
 <body>
@@ -200,8 +210,8 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
         <div class="f"><label>Seguradora</label><input id="r-seg" list="dl-seg"></div>
         <div class="f two"><label>Corretor / Empresa</label><input id="r-corretor"></div>
         <div class="f full"><label>Observação da renovação</label><textarea id="r-obs" rows="2"></textarea></div>
-        <div class="f full"><label>Boleto (PDF/imagem)</label><input id="r-boleto" type="file" accept=".pdf,.png,.jpg,.jpeg"></div>
-        <div class="f full"><label>Apólice (PDF/imagem)</label><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml"></div>
+        <div class="f full"><label>Boleto (PDF/imagem)</label><div class="arq"><input id="r-boleto" type="file" accept=".pdf,.png,.jpg,.jpeg" onchange="olhoArq('r-boleto')"><button type="button" class="olho" id="r-boleto-ver" style="display:none;" onclick="verArquivoLocal('r-boleto')">👁 ver</button></div></div>
+        <div class="f full"><label>Apólice (PDF/imagem)</label><div class="arq"><input id="r-nota" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml" onchange="olhoArq('r-nota')"><button type="button" class="olho" id="r-nota-ver" style="display:none;" onclick="verArquivoLocal('r-nota')">👁 ver</button></div></div>
       </div>
       <div id="renov-hist" style="margin-top:16px;"></div>
     </div>
@@ -210,6 +220,11 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
       <button class="btn btn-primary" id="r-confirmar" onclick="salvarRenovacao()">Confirmar renovação</button>
     </div>
   </div>
+</div>
+<!-- Visualizador de arquivo (não baixa) -->
+<div id="verOv" role="dialog" aria-label="Visualizar arquivo">
+  <div class="vtop"><span id="verNome"></span><a id="verAba" target="_blank" rel="noopener">↗ Nova aba</a><button type="button" onclick="fecharVer()">✕ Fechar</button></div>
+  <div id="verCorpo"></div>
 </div>
 <datalist id="dl-cat"></datalist><datalist id="dl-prop"></datalist><datalist id="dl-faz"></datalist><datalist id="dl-seg"></datalist>
 <!-- Confirmação (substitui o confirm nativo) -->
@@ -280,10 +295,10 @@ var seguros=[], filtroStatus='', filtroRenov=false, renovadosSet={}, renovAnexos
 async function carregarRenovados(){
   try{
     // mais recente primeiro: guarda o 1º boleto/apólice que aparecer por seguro
-    var rr = await sb('seguros_renovacoes?select=seguro_id,boleto_path,nota_path,renovado_em&order=renovado_em.desc');
+    var rr = await sb('seguros_renovacoes?select=seguro_id,boleto_path,nota_path,renovado_em,vigencia_nova&order=renovado_em.desc');
     renovadosSet={}; renovAnexos={};
     (rr||[]).forEach(function(r){
-      renovadosSet[r.seguro_id]=1;
+      if(r.vigencia_nova) renovadosSet[r.seguro_id]=1;   // só anexar apólice não é renovação
       var a = renovAnexos[r.seguro_id] || (renovAnexos[r.seguro_id]={});
       if(!a.b && r.boleto_path) a.b = r.boleto_path;   // B = boleto
       if(!a.a && r.nota_path)   a.a = r.nota_path;     // A = apólice (campo nota_path)
@@ -453,12 +468,36 @@ function abrirRenov(id){
   document.getElementById('r-seg').value = s.seguradora||'';
   document.getElementById('r-corretor').value = s.corretor||'';
   document.getElementById('r-obs').value = '';
+  limparArqsRenov();   // não carrega arquivo escolhido em outro bem
   carregarHistorico(id);
   fecharEditor();
   document.getElementById('renovOv').classList.add('open');
 }
 function fecharRenov(){ document.getElementById('renovOv').classList.remove('open'); }
 var SEG_BUCKET='anexos';
+// ---- olhinho: vê o arquivo sem baixar ----
+var _verUrl=null;
+function olhoArq(id){ var i=document.getElementById(id); document.getElementById(id+'-ver').style.display=(i.files&&i.files.length)?'':'none'; }
+function limparArqsRenov(){ ['r-boleto','r-nota'].forEach(function(id){ document.getElementById(id).value=''; olhoArq(id); }); }
+function mostrarArquivo(url,nome){
+  var c=document.getElementById('verCorpo'), el; c.innerHTML='';
+  if(/\.pdf$/i.test(nome)){ el=document.createElement('iframe'); el.src=url; el.title=nome; }
+  else if(/\.(png|jpe?g|gif|webp)$/i.test(nome)){ el=document.createElement('img'); el.src=url; el.alt=nome; }
+  else { el=document.createElement('div'); el.className='sem'; el.textContent='Este tipo de arquivo não tem pré-visualização. Use “Nova aba”.'; }
+  c.appendChild(el);
+  document.getElementById('verNome').textContent=nome; document.getElementById('verAba').href=url;
+  document.getElementById('verOv').classList.add('open');
+}
+function verArquivoLocal(id){
+  var f=document.getElementById(id).files[0]; if(!f) return;
+  if(_verUrl) URL.revokeObjectURL(_verUrl);
+  _verUrl=URL.createObjectURL(f); mostrarArquivo(_verUrl,f.name);
+}
+function fecharVer(){
+  document.getElementById('verOv').classList.remove('open'); document.getElementById('verCorpo').innerHTML='';
+  if(_verUrl){ URL.revokeObjectURL(_verUrl); _verUrl=null; }
+}
+document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&document.getElementById('verOv').classList.contains('open')) fecharVer(); });
 async function uploadSeg(file, seguroId, tipo){
   if(!file) return null;
   var ext=(file.name.split('.').pop()||'pdf').toLowerCase();
@@ -474,7 +513,7 @@ async function abrirAnexoSeg(path){
     var res=await fetch(SB_URL+'/storage/v1/object/sign/'+SEG_BUCKET+'/'+path,{method:'POST',
       headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});
     if(!res.ok){ toast('⚠ Não foi possível abrir'); return; }
-    var d=await res.json(); window.open(SB_URL+'/storage/v1'+d.signedURL,'_blank');
+    var d=await res.json(); mostrarArquivo(SB_URL+'/storage/v1'+d.signedURL, path.split('/').pop());
   }catch(e){ toast('⚠ Erro ao abrir anexo'); }
 }
 var _renovBusy=false;
@@ -512,10 +551,10 @@ async function carregarHistorico(id){
     el.innerHTML='<div class="muted" style="margin-bottom:6px;font-weight:600;">Histórico de renovações</div>'+h.map(function(r){
       var dt = r.renovado_em ? new Date(r.renovado_em).toLocaleDateString('pt-BR') : '';
       var anexos='';
-      if(r.boleto_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.boleto_path+'\')" style="color:var(--verde-light);font-weight:600;">📄 boleto</a>';
-      if(r.nota_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.nota_path+'\')" style="color:var(--verde-light);font-weight:600;">📑 apólice</a>';
+      if(r.boleto_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.boleto_path+'\')" title="Ver sem baixar" style="color:var(--verde-light);font-weight:600;">👁 boleto</a>';
+      if(r.nota_path) anexos+=' <a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+r.nota_path+'\')" title="Ver sem baixar" style="color:var(--verde-light);font-weight:600;">👁 apólice</a>';
       return '<div style="font-size:12px;border-top:1px solid var(--creme-dark);padding:7px 0;">'+
-        fmtData(r.vigencia_anterior)+' → <b>'+fmtData(r.vigencia_nova)+'</b>'+
+        (r.vigencia_nova ? fmtData(r.vigencia_anterior)+' → <b>'+fmtData(r.vigencia_nova)+'</b>' : '<b>Apólice anexada</b>')+
         ' &nbsp;·&nbsp; apólice '+(r.apolice_nova||'—')+
         ' &nbsp;·&nbsp; <span class="muted">'+(r.renovado_por||'')+(dt?(' em '+dt):'')+'</span>'+
         (anexos?('<br>'+anexos):'')+'</div>';

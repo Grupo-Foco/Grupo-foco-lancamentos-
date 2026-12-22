@@ -4381,9 +4381,57 @@ async function ensurePdfjs(){ if(window.pdfjsLib) return window.pdfjsLib;
 async function ensureZxing(){ if(window.ZXing) return window.ZXing; await loadFirst(CDN_ZX); return window.ZXing; }
 async function ensureBar(){ if(window.JsBarcode) return; await loadFirst(CDN_BAR); }
 
+// ── PDF COM SENHA ── todos os leitores abrem o PDF por aqui.
+// Senhas certas ficam só na memória desta aba (nunca são gravadas) e são tentadas antes de perguntar.
+var _pdfSenhas=[], _pdfSenhaDe=new WeakMap(), _pdfFila=Promise.resolve();
+function pedirSenhaPdf(nome, errada){
+  return new Promise(function(res){
+    var ov=document.createElement('div'); ov.id='pdfSenhaOv';
+    ov.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML='<form style="background:#fdfcf8;border-radius:14px;padding:22px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit;">'+
+      '<div style="font-weight:700;font-size:16px;margin-bottom:6px;">🔒 PDF protegido por senha</div>'+
+      '<div class="ps-nome" style="font-size:12px;color:#777;word-break:break-all;margin-bottom:10px;"></div>'+
+      '<div style="font-size:13px;margin-bottom:10px;">Digite a senha para o sistema ler os dados.</div>'+
+      '<input type="password" class="ps-in" autocomplete="off" autocapitalize="off" aria-label="Senha do PDF" style="width:100%;box-sizing:border-box;padding:11px 12px;font-size:16px;border:1.5px solid #d9cfc0;border-radius:9px;">'+
+      '<div class="ps-err" role="alert" style="color:#b3261e;font-size:12px;min-height:18px;margin-top:6px;"></div>'+
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;"><button type="button" class="btn btn-ghost btn-sm ps-no">Pular leitura</button><button type="submit" class="btn btn-primary btn-sm">Abrir e ler</button></div></form>';
+    document.body.appendChild(ov);
+    ov.querySelector('.ps-nome').textContent=nome||'';
+    var inp=ov.querySelector('.ps-in'); if(errada) ov.querySelector('.ps-err').textContent='Senha incorreta. Tente de novo.';
+    function fim(v){ ov.remove(); res(v); }
+    ov.querySelector('form').onsubmit=function(e){ e.preventDefault(); if(inp.value) fim(inp.value); };
+    ov.querySelector('.ps-no').onclick=function(){ fim(null); };
+    ov.onkeydown=function(e){ if(e.key==='Escape'){ e.stopPropagation(); fim(null); } };
+    setTimeout(function(){ inp.focus(); },30);
+  });
+}
+async function _tentarPdf(lib,file,senha){
+  var o={data:await file.arrayBuffer()}; if(senha!=null) o.password=senha;
+  try{ return await lib.getDocument(o).promise; }
+  catch(e){ if(e&&e.name==='PasswordException') return null; throw e; }
+}
+function _erroSenha(){ var e=new Error('PDF com senha'); e.semSenha=true; return e; }
+async function _descobrirSenha(lib,file){
+  for(var i=0;i<_pdfSenhas.length;i++){ var d=await _tentarPdf(lib,file,_pdfSenhas[i]); if(d){ d.destroy(); return _pdfSenhas[i]; } }
+  for(var errada=false;;errada=true){
+    var s=await pedirSenhaPdf(file.name,errada); if(s===null) return null;
+    var ok=await _tentarPdf(lib,file,s); if(ok){ ok.destroy(); if(_pdfSenhas.indexOf(s)<0) _pdfSenhas.push(s); return s; }
+  }
+}
+async function abrirPdf(file){
+  const lib=await ensurePdfjs();
+  if(!_pdfSenhaDe.has(file)){ const doc=await _tentarPdf(lib,file); if(doc) return doc; }
+  if(!_pdfSenhaDe.has(file)){   // uma pergunta por vez, e uma só por arquivo
+    const p=_pdfFila.then(function(){ return _descobrirSenha(lib,file); });
+    _pdfSenhaDe.set(file,p); _pdfFila=p.catch(function(){});
+  }
+  const senha=await _pdfSenhaDe.get(file); if(senha===null) throw _erroSenha();
+  return await _tentarPdf(lib,file,senha);
+}
+async function pdfSemSenha(file){ var p=_pdfSenhaDe.get(file); return p ? (await p)===null : false; }
+
 async function pdfTextoCompleto(file){
-  const lib=await ensurePdfjs(); const buf=await file.arrayBuffer();
-  const doc=await lib.getDocument({data:buf}).promise; let full='';
+  const doc=await abrirPdf(file); let full='';
   for(let p=1;p<=doc.numPages;p++){ const pg=await doc.getPage(p); const tc=await pg.getTextContent(); full+=tc.items.map(i=>i.str).join(' ')+'\n'; }
   return full;
 }
@@ -4442,8 +4490,8 @@ function zxDecodeCanvas(srcCanvas){
 }
 
 async function pdfDecodeImagem(file){
-  const lib=await ensurePdfjs(); await ensureZxing();
-  const buf=await file.arrayBuffer(); const doc=await lib.getDocument({data:buf}).promise; const out=[];
+  await ensureZxing();
+  const doc=await abrirPdf(file); const out=[];
   for(let p=1;p<=doc.numPages;p++){ const page=await doc.getPage(p);
     const base=page.getViewport({scale:1}); const scale=Math.min(6, Math.max(4.5, 3300/base.width));
     const vp=page.getViewport({scale});
@@ -4502,7 +4550,9 @@ async function autoLerBoleto(files){
     // remove linhas repetidas (mesmo boleto anexado 2x) comparando os dígitos
     const vistos=new Set();
     todas=todas.filter(function(l){ const d=cbDigits(l); if(!d||vistos.has(d)) return false; vistos.add(d); return true; });
-    if(!todas.length){ cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
+    if(!todas.length){
+      for(const f of pdfs){ if(await pdfSemSenha(f)){ cbManualUI('PDF protegido: sem a senha não dá para ler. Anexe de novo e digite a senha, ou cole a linha digitável:'); return; } }
+      cbManualUI('Não consegui ler o código automaticamente (boleto ruim?). Cole a linha digitável:'); return; }
     cbModo='multi'; cbParcelas=cbOrdena(todas); cbIdx=cbEscolherParcela(cbParcelas); pendingCodigoBarras=cbParcelas[cbIdx].linha; renderCbPreview();
     // beneficiário (fornecedor/CNPJ) a partir do 1º boleto, como reserva se a NF não vier
     const f0=pdfs.find(ehPdf);
@@ -4660,8 +4710,7 @@ function _posRemocaoAnexo(slot){
 
 // Reconstrói o texto do PDF por posição (linhas), igual ao protótipo validado
 async function pdfLinhasPorPosicao(file){
-  var lib=await ensurePdfjs(); var buf=await file.arrayBuffer();
-  var doc=await lib.getDocument({data:buf}).promise; var paginas=[];
+  var doc=await abrirPdf(file); var paginas=[];
   for(var p=1;p<=doc.numPages;p++){
     var page=await doc.getPage(p); var tc=await page.getTextContent(); var L={};
     tc.items.forEach(function(it){ var y=Math.round(it.transform[5]); (L[y]=L[y]||[]).push({x:it.transform[4],s:it.str}); });
@@ -4770,8 +4819,7 @@ async function ocrNf(file){
   try{
     var Tess=await ensureTesseract();
     if(ehImagem(file)){ var ri=await Tess.recognize(file,'por'); return (ri&&ri.data&&ri.data.text)||''; }
-    var lib=await ensurePdfjs(); var buf=await file.arrayBuffer();
-    var doc=await lib.getDocument({data:buf}).promise; var texto='';
+    var doc=await abrirPdf(file); var texto='';
     var nP=Math.min(doc.numPages,2);  // DANFE normalmente 1 página
     for(var p=1;p<=nP;p++){
       var page=await doc.getPage(p); var base=page.getViewport({scale:1});
