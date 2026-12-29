@@ -512,7 +512,7 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
           <select id="fc-tipo"><option value="">Selecionar…</option><option>CURTO PRAZO</option><option>LONGO PRAZO</option></select>
         </div>
         <div class="field"><label>Periodicidade</label>
-          <select id="fc-periodicidade"><option>Anual</option><option>Semestral</option><option>Mensal</option><option>Trimestral</option></select>
+          <select id="fc-periodicidade" onchange="gerarParcelasPreview()"><option>Anual</option><option>Semestral</option><option>Mensal</option><option>Trimestral</option></select>
         </div>
         <div class="field"><label>Taxa a.a. (%) <span class="req">★</span></label>
           <input type="number" id="fc-taxa" placeholder="Ex: 7.5" step="0.01" min="0" max="100">
@@ -1468,7 +1468,8 @@ function goEditarContrato(id) {
   document.getElementById('fc-modalidade').value = c.modalidade;
   document.getElementById('fc-categoria').value = c.categoria;
   document.getElementById('fc-tipo').value = c.tipo;
-  document.getElementById('fc-periodicidade').value = c.periodicidade || 'Anual';
+  var per = (c.periodicidade || 'Anual').toLowerCase();
+  document.getElementById('fc-periodicidade').value = per.charAt(0).toUpperCase() + per.slice(1);
   document.getElementById('fc-taxa').value = +(c.taxa*100).toFixed(4);
   document.getElementById('fc-data-contrato').value = c.data_contrato;
   document.getElementById('fc-data-fim').value = c.data_fim;
@@ -1492,6 +1493,15 @@ function clearFormContrato() {
   document.getElementById('parcelas-preview').style.display = 'none';
 }
 
+// Vencimento da parcela i (0,1,2…) conforme a periodicidade; mantém o dia, limitado ao fim do mês
+function dataParcela(venc1, i, periodicidade) {
+  var passo = {mensal:1, trimestral:3, semestral:6, anual:12}[(periodicidade||'Anual').toLowerCase()] || 12;
+  var p = venc1.split('-').map(Number), m = p[1]-1 + passo*i;
+  var ano = p[0] + Math.floor(m/12), mes = m%12;
+  var dia = Math.min(p[2], new Date(ano, mes+1, 0).getDate());
+  return ano + '-' + String(mes+1).padStart(2,'0') + '-' + String(dia).padStart(2,'0');
+}
+
 function gerarParcelasPreview() {
   var n = parseInt(document.getElementById('fc-qtd-parcelas').value) || 1;
   var venc1 = document.getElementById('fc-venc1').value;
@@ -1503,9 +1513,7 @@ function gerarParcelasPreview() {
   for(var i=0;i<Math.min(n,36);i++) {
     var d = '';
     if(venc1) {
-      var dt = new Date(venc1+'T12:00:00');
-      dt.setMonth(dt.getMonth() + i);
-      d = dt.toISOString().slice(0,10);
+      d = dataParcela(venc1, i, document.getElementById('fc-periodicidade').value);
     }
     rows += '<tr><td>'+(i+1)+'/'+n+'</td>'
       +'<td class="mono">'+fmtData(d)+'</td>'
@@ -1554,58 +1562,57 @@ async function salvarContrato() {
 
     var newContratoId;
     if(editandoContratoId) {
-      // Tenta atualizar no Supabase
-      try {
-        await sb(TB_CONTRATOS+'?id=eq.'+editandoContratoId, {method:'PATCH', body:JSON.stringify(obj)});
-      } catch(e) {}
+      await sb(TB_CONTRATOS+'?id=eq.'+editandoContratoId, {method:'PATCH', body:JSON.stringify(obj)});
       // Atualiza local
       var idx = contratos.findIndex(function(c){return c.id===editandoContratoId;});
       if(idx>=0) { obj.id = editandoContratoId; contratos[idx] = obj; }
       newContratoId = editandoContratoId;
       showToast('✓ Contrato atualizado!');
     } else {
-      // Tenta inserir no Supabase
-      try {
-        var saved = await sb(TB_CONTRATOS, {method:'POST', body:JSON.stringify(obj)});
-        if(saved && saved[0]) { newContratoId = saved[0].id; obj.id = newContratoId; }
-      } catch(e) {
-        // Modo demo: usa ID local
-        newContratoId = contratos.length > 0 ? Math.max.apply(null, contratos.map(function(c){return c.id;})) + 1 : 1;
-        obj.id = newContratoId;
-      }
-      if(!obj.id) { obj.id = newContratoId; }
+      // endiv_contratos não gera o id sozinho: usa o próximo número livre do banco
+      var ult = await sb(TB_CONTRATOS+'?select=id&order=id.desc&limit=1');
+      obj.id = (ult && ult[0] ? +ult[0].id : 0) + 1;
+      await sb(TB_CONTRATOS, {method:'POST', body:JSON.stringify(obj)});
+      newContratoId = obj.id;
       contratos.push(obj);
-      showToast('✓ Contrato salvo!');
     }
 
     // Gerar parcelas
-    if(!editandoContratoId || (await confirmar('Regenerar parcelas deste contrato?', {titulo:'Regenerar parcelas', okLabel:'Regenerar', perigo:false}))) {
-      // Remove parcelas anteriores
-      lancamentos = lancamentos.filter(function(l){return l.contrato_id !== newContratoId;});
-      // Cria novas
+    if(!editandoContratoId || (await confirmar('Regenerar as parcelas deste contrato? As que estão A PAGAR serão substituídas; pagas e aditadas ficam.', {titulo:'Regenerar parcelas', okLabel:'Regenerar', perigo:false}))) {
+      // Só as A PAGAR são substituídas; saem depois que as novas estiverem gravadas
+      var antigas = lancamentos.filter(function(l){return l.contrato_id===newContratoId && l.status==='A PAGAR';}).map(function(l){return l.id;});
+      // Cria novas (o id é gerado pelo banco; vão todas juntas: ou grava tudo, ou nada)
       var novasParc = [];
       for(var i=0;i<nParc;i++) {
-        var dt = new Date(venc1+'T12:00:00');
-        dt.setMonth(dt.getMonth()+i);
-        var dpStr = dt.toISOString().slice(0,10);
-        var ano = 'ANO ' + dt.getFullYear();
-        var parcObj = {
-          id: lancamentos.length + novasParc.length + 1,
+        var dpStr = dataParcela(venc1, i, obj.periodicidade);
+        novasParc.push({
           contrato_id: newContratoId,
           numero_contrato: numero,
           titular: titular, banco: banco,
           modalidade: modalidade, categoria: cat, tipo: tipo, taxa: taxa/100,
-          ano: ano, mes_parcela: dt.getMonth()+1,
+          ano: 'ANO ' + dpStr.slice(0,4), mes_parcela: +dpStr.slice(5,7),
           data_parcela: dpStr, valor_parcela: vParc, saldo_devedor: saldo,
           status: 'A PAGAR', data_pagamento: null
-        };
-        novasParc.push(parcObj);
-        // Tenta salvar no Supabase
-        await sb(TB_LANCAMENTOS, {method:'POST', body:JSON.stringify(parcObj)});
+        });
+      }
+      try {
+        novasParc = await sb(TB_LANCAMENTOS, {method:'POST', body:JSON.stringify(novasParc)});
+      } catch(e) {
+        // não deixa contrato novo sem parcelas
+        if(!editandoContratoId) {
+          await sb(TB_CONTRATOS+'?id=eq.'+newContratoId, {method:'DELETE', prefer:'return=minimal'});
+          contratos = contratos.filter(function(c){return c.id!==newContratoId;});
+        }
+        throw e;
+      }
+      if(antigas.length) {
+        await sb(TB_LANCAMENTOS+'?id=in.('+antigas.join(',')+')&status=eq.'+encodeURIComponent('A PAGAR'), {method:'DELETE', prefer:'return=minimal'});
+        lancamentos = lancamentos.filter(function(l){return antigas.indexOf(l.id)<0;});
       }
       lancamentos = lancamentos.concat(novasParc);
     }
 
+    if(!editandoContratoId) showToast('✓ Contrato salvo!');
     var fb = document.getElementById('form-feedback');
     fb.textContent = '✓ Salvo!'; fb.style.opacity = '1';
     setTimeout(function(){ fb.style.opacity = '0'; }, 2500);
