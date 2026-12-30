@@ -44,13 +44,13 @@ function carregar() {
 }
 function pdfItens(g) {
   var h = '<html><body style="font-family:Arial;font-size:11px"><h2 style="color:#1a3a2a">Grupo Foco Agropecu\u00e1ria - Itens para cota\u00e7\u00e3o de seguro</h2><p>Vencimento do seguro atual: <b>' + dataBR(g.vigencia) + '</b> | Seguradora atual: ' + esc(g.seguradora) + ' | ' + g.itens.length + ' item(ns)</p>' +
-    '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:10px"><tr style="background:#1a3a2a;color:#fff"><th>Item</th><th>Marca / modelo</th><th>Ano</th><th>Chassi / s\u00e9rie</th><th>Valor segurado</th></tr>' +
+    '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:10px"><tr style="color:#1a3a2a"><th>Item</th><th>Marca / modelo</th><th>Ano</th><th>Chassi / s\u00e9rie</th><th>Valor segurado</th></tr>' +
     g.itens.map(function (s) { return '<tr><td>' + [s.item, [s.marca, s.modelo].filter(Boolean).join(' '), s.ano, s.chassi, reais(s.valor_segurado)].map(esc).join('</td><td>') + '</td></tr>'; }).join('') + '</table></body></html>';
   return Utilities.newBlob(h, 'text/html', 'itens.html').getAs('application/pdf').setName('Itens para cotacao - vencimento ' + g.vigencia + '.pdf');
 }
 function arquivoApolice(d, g) {
   var s = g.itens.filter(function (x) { return d.arquivos[x.id]; })[0], p = s && d.arquivos[s.id];
-  if (!p || p.indexOf('seguros/') !== 0 || p.indexOf('..') >= 0) return null;
+  if (!p || !/^(seguros|apolices)\//.test(p) || p.indexOf('..') >= 0) return null;
   var a = api('post', '/storage/v1/object/sign/anexos/' + encodeURI(p), { expiresIn: 600 });
   var r = UrlFetchApp.fetch(SB_URL + '/storage/v1' + a.signedURL, { muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) return null;
