@@ -107,6 +107,20 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
 #verCorpo{flex:1;min-height:0;margin:0 16px 16px;background:#fff;border-radius:10px;overflow:hidden;}
 #verCorpo iframe,#verCorpo img{width:100%;height:100%;border:none;object-fit:contain;display:block;}
 #verCorpo .sem{padding:40px;text-align:center;color:#555;}
+/* avisos de renovação */
+#avOv .modal{max-width:980px;}
+.avtabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+.avtabs button{border:1.5px solid var(--creme-dark);background:var(--branco);border-radius:20px;padding:7px 15px;font:600 13px 'DM Sans';cursor:pointer;color:var(--texto);}
+.avtabs button.on{background:var(--verde);color:var(--ouro);border-color:var(--verde);}
+.avcard{border:1px solid var(--creme-dark);border-radius:11px;padding:13px 15px;margin-bottom:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+.avcard .g{flex:1;min-width:220px;}
+.avcard b{font-size:14px;}
+.avmini{font:600 12px 'DM Sans';padding:7px 12px;border-radius:8px;border:1px solid var(--creme-dark);background:var(--branco);cursor:pointer;color:var(--texto);text-decoration:none;display:inline-block;white-space:nowrap;}
+.avmini.wa{background:#1f7a45;border-color:#1f7a45;color:#fff;} .avmini.em{background:#1d4ed8;border-color:#1d4ed8;color:#fff;}
+.avsec{font:700 13px 'Syne';color:var(--verde);margin:18px 0 8px;}
+.avpre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--creme);border-radius:9px;padding:12px 14px;font-size:13px;line-height:1.5;}
+.avscroll{overflow-x:auto;} .avscroll tbody tr{cursor:default;}
+#av-badge{display:none;background:var(--erro);color:#fff;border-radius:9px;padding:1px 7px;margin-left:6px;font-weight:700;}
 </style>
 </head>
 <body>
@@ -117,6 +131,7 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
   <span class="u" id="navUser"></span>
   <button onclick="voltarPainel()"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Painel</button>
   <button onclick="loadSeguros()"><svg class="ic" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Atualizar</button>
+  <button onclick="abrirAvisos()"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>Avisos<span id="av-badge"></span></button>
   <button onclick="abrirEditor()"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo seguro</button>
 </div>
 
@@ -218,6 +233,20 @@ tbody tr{cursor:pointer;} tbody tr:hover{background:var(--creme);}
     <div class="foot">
       <button class="btn btn-ghost" onclick="fecharRenov()">Cancelar</button>
       <button class="btn btn-primary" id="r-confirmar" onclick="salvarRenovacao()">Confirmar renovação</button>
+    </div>
+  </div>
+</div>
+<!-- Avisos de renovação às seguradoras -->
+<div class="ov" id="avOv">
+  <div class="modal">
+    <div class="top"><div class="t">Avisos de renovação</div><button onclick="fecharAvisos()" aria-label="Fechar" style="background:rgba(255,255,255,.12);border:none;color:#f5f0e8;border-radius:8px;padding:6px 12px;cursor:pointer;">✕</button></div>
+    <div class="body">
+      <div class="avtabs">
+        <button id="avt-venc" onclick="avAba('venc')">Apólices vencendo</button>
+        <button id="avt-cont" onclick="avAba('cont')">Contatos</button>
+        <button id="avt-hist" onclick="avAba('hist')">Histórico de valores</button>
+      </div>
+      <div id="av-corpo"></div>
     </div>
   </div>
 </div>
@@ -325,6 +354,7 @@ async function loadSeguros(){
     seguros = await sb(TABLE+'?select=*&order=vigencia.asc.nullslast&limit=5000');
     await carregarRenovados();
     popularFiltros(); atualizarKPIs(); render();
+    avCarregar().then(avBadge);
   }catch(e){
     document.getElementById('tbody').innerHTML='';
     document.getElementById('vazio').style.display='block';
@@ -573,6 +603,231 @@ function exportarCSV(){
   var blob=new Blob(['﻿'+linhas.join('\n')],{type:'text/csv;charset=utf-8;'});
   var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='seguros_frota.csv'; a.click();
 }
+
+// ════════ AVISOS DE RENOVAÇÃO ════════
+// 1 aviso por APÓLICE (não por item): 30 dias antes e reforço aos 10. Aviões ficam de fora.
+// Nada sai sozinho: o usuário toca em WhatsApp/E-mail e envia pelo próprio aplicativo.
+var AV_DIAS=30, AV_REFORCO=10;
+var avContatos=[], avAvisos=[], avPropostas=[], avErro=null, avAbaAtual='venc', avGrupo=null, avLinks=null, avEditCont=null;
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function avNorm(v){ return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function avEhAviao(s){ return /\b(aviao|avioes|aeronave|aeronaves)\b/.test(avNorm(s.categoria+' '+s.item)); }
+function avFone(v){ var d=String(v||'').replace(/\D/g,'').replace(/^0+/,''); if(d.length===10||d.length===11) d='55'+d; return (d.length>=12&&d.length<=15)?d:''; }
+function avReais(v){ return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function avValor(t){ t=String(t||'').replace(/[R$\s]/g,''); if(!t) return null; if(t.indexOf(',')>=0) t=t.replace(/\./g,'').replace(',','.'); else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,''); var n=Number(t); return isFinite(n)&&n>0?n:null; }
+
+async function avCarregar(){
+  try{
+    var r=await Promise.all([ sb('seguros_contatos?order=nome.asc&limit=1000'), sb('seguros_avisos?order=enviado_em.desc&limit=5000'), sb('seguros_propostas?order=criado_em.desc&limit=5000') ]);
+    avContatos=r[0]||[]; avAvisos=r[1]||[]; avPropostas=r[2]||[]; avErro=null;
+  }catch(e){ avErro=String(e.message||e); }
+}
+function avGrupos(){
+  var m={};
+  seguros.forEach(function(s){
+    var st=statusDe(s); if(st==='SEM SEGURO'||st==='SEM DATA'||avEhAviao(s)) return;
+    if(diasPara(s.vigencia)>AV_DIAS) return;
+    var ap=avNorm(s.apolice).replace(/ /g,''); var k=(ap?ap:'item'+s.id)+'|'+s.vigencia;
+    (m[k]=m[k]||{chave:k,apolice:s.apolice||'',vigencia:s.vigencia,seguradora:s.seguradora||'',corretor:s.corretor||'',itens:[]}).itens.push(s);
+  });
+  return Object.keys(m).map(function(k){ return m[k]; }).sort(function(a,b){ return a.vigencia<b.vigencia?-1:1; });
+}
+function avEtapa(g){ return diasPara(g.vigencia)<=AV_REFORCO ? 'reforco' : 'primeiro'; }
+function avParceiros(){ return avContatos.filter(function(c){ return c.tipo==='parceiro'&&c.ativo; }); }
+function avResposta(){ return avContatos.filter(function(c){ return c.tipo==='resposta'; })[0]; }
+function avRespondeu(g,c){ return avPropostas.filter(function(p){ return p.chave===g.chave&&p.contato_id===c.id; })[0]; }
+function avEnviados(g,c){ return avAvisos.filter(function(a){ return a.chave===g.chave&&a.contato_id===c.id; }); }
+function avFalta(g,c){ return !avRespondeu(g,c) && !avEnviados(g,c).some(function(a){ return a.etapa===avEtapa(g); }); }
+// Quem já atende esta apólice (seguradora ou corretora atual) recebe a apólice completa
+function avEhAtual(g,c){
+  var e=avNorm(c.empresa); if(!e) return false;
+  return [g.seguradora,g.corretor].some(function(x){ x=avNorm(x); return x && ((' '+x+' ').indexOf(' '+e+' ')>=0 || (' '+e+' ').indexOf(' '+x+' ')>=0); });
+}
+function avBadge(){
+  var b=document.getElementById('av-badge'); if(!b) return; if(avErro){ b.style.display='none'; return; }
+  var ps=avParceiros(), n=avGrupos().filter(function(g){ return !ps.length || ps.some(function(c){ return avFalta(g,c); }); }).length;
+  b.textContent=n; b.style.display=n?'inline':'none'; b.title=n+' apólice(s) com aviso a enviar';
+}
+async function abrirAvisos(){ avGrupo=null; document.getElementById('avOv').classList.add('open'); await avCarregar(); avBadge(); avAba('venc'); }
+function fecharAvisos(){ document.getElementById('avOv').classList.remove('open'); avGrupo=null; }
+function avAba(a){
+  avAbaAtual=a; avGrupo=null; avEditCont=null;
+  ['venc','cont','hist'].forEach(function(x){ document.getElementById('avt-'+x).classList.toggle('on',x===a); });
+  avRender();
+}
+function avRender(){
+  var el=document.getElementById('av-corpo');
+  if(avErro){ el.innerHTML='<div class="muted">Os avisos ainda não foram ligados no banco: falta rodar o arquivo <b>seguros-avisos.sql</b> no Supabase.<br><br>'+esc(avErro.slice(0,160))+'</div>'; return; }
+  el.innerHTML = avGrupo ? avHtmlGrupo() : avAbaAtual==='cont' ? avHtmlContatos() : avAbaAtual==='hist' ? avHtmlHist() : avHtmlLista();
+}
+function avPrazo(g){ var d=diasPara(g.vigencia); return d<0?'venceu há '+(-d)+' dia(s)':d===0?'vence hoje':'vence em '+d+' dia(s)'; }
+
+// ---- lista ----
+function avHtmlLista(){
+  var gs=avGrupos(), ps=avParceiros(), h='';
+  if(!ps.length) h+='<div class="avpre" style="margin-bottom:12px;">Cadastre os parceiros na aba <b>Contatos</b> para começar a avisar.</div>';
+  if(!gs.length) return h+'<div class="muted" style="padding:20px;text-align:center;">Nenhuma apólice vence nos próximos '+AV_DIAS+' dias.</div>';
+  return h+gs.map(function(g,i){
+    var d=diasPara(g.vigencia), falta=ps.filter(function(c){ return avFalta(g,c); }).length;
+    var props=avPropostas.filter(function(p){ return p.chave===g.chave&&p.situacao==='proposta'; }).length;
+    return '<div class="avcard"><div class="g"><b>'+esc(g.seguradora||'—')+' · apólice '+esc(g.apolice||'sem número')+'</b><br><span class="muted">'+
+      g.itens.length+(g.itens.length>1?' itens':' item: '+esc(g.itens[0].item))+' · '+fmtData(g.vigencia)+' · '+(props?props+' proposta(s)':'sem proposta')+'</span></div>'+
+      '<span class="badge '+(d<=AV_REFORCO?'b-venc':'b-breve')+'">'+avPrazo(g)+'</span>'+
+      (ps.length?'<span class="muted">'+(falta?falta+' de '+ps.length+' a avisar':'✓ todos avisados')+'</span>':'')+
+      '<button class="btn btn-primary" onclick="avAbrirGrupo('+i+')">Abrir</button></div>';
+  }).join('');
+}
+
+// ---- uma apólice ----
+async function avAbrirGrupo(i){
+  var g=avGrupos()[i]; if(!g) return; avGrupo=g; avLinks={carregando:true}; avRender();
+  // Links prontos ANTES do toque: o Safari bloqueia janela aberta depois de uma espera
+  var l={}; try{ l.resumo=await avResumo(g); }catch(e){ console.error(e); }
+  var com=g.itens.filter(function(s){ return renovAnexos[s.id]&&renovAnexos[s.id].a; })[0];
+  if(com){ l.path=renovAnexos[com.id].a; try{ l.apolice=await avAssinar(l.path); }catch(e){} }
+  if(avGrupo===g){ avLinks=l; avRender(); }
+}
+async function avAssinar(path){
+  var r=await fetch(SB_URL+'/storage/v1/object/sign/'+SEG_BUCKET+'/'+path,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:30*86400})});
+  if(!r.ok) return null; var d=await r.json(); return d.signedURL?SB_URL+'/storage/v1'+d.signedURL:null;
+}
+function avScript(u){ return new Promise(function(ok,no){ var s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=function(){ no(new Error('Falha ao carregar '+u)); }; document.head.appendChild(s); }); }
+// Resumo em PDF: só o necessário para cotar. Sem prêmio pago, CPF ou proprietário.
+async function avResumo(g){
+  var linhas=g.itens.map(function(s){ return [s.item||'', [s.marca,s.modelo].filter(Boolean).join(' '), s.ano||'', s.chassi||'', s.valor_segurado?avReais(s.valor_segurado):'a informar']; });
+  var base=JSON.stringify([g.chave,g.seguradora,linhas]), hash=5381; for(var i=0;i<base.length;i++) hash=((hash*33)^base.charCodeAt(i))>>>0;
+  var path='seguros/resumos/'+g.chave.replace(/[^a-z0-9]+/gi,'_')+'_'+hash.toString(36)+'.pdf';
+  var pronto=await avAssinar(path); if(pronto) return pronto;
+  if(!window.jspdf) await avScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if(!window.jspdf.jsPDF.API.autoTable) await avScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  var doc=new window.jspdf.jsPDF({orientation:'landscape'});
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text('Grupo Foco Agropecuária - Itens para cotação de seguro',14,17);
+  doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+  doc.text('Vencimento do seguro atual: '+fmtData(g.vigencia)+'   |   Seguradora atual: '+(g.seguradora||'-')+'   |   '+g.itens.length+(g.itens.length>1?' itens':' item'),14,25);
+  doc.autoTable({startY:31,head:[['Item','Marca / modelo','Ano','Chassi / série','Valor segurado']],body:linhas,styles:{fontSize:9,cellPadding:2.2},headStyles:{fillColor:[26,58,42]},columnStyles:{4:{halign:'right'}}});
+  var r=await fetch(SB_URL+'/storage/v1/object/'+SEG_BUCKET+'/'+path,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/pdf'},body:doc.output('blob')});
+  if(!r.ok) throw new Error('Resumo: '+await r.text());
+  return avAssinar(path);
+}
+function avMensagem(g,c,comApolice){
+  var resp=avResposta()||{}, n=g.itens.length, d=diasPara(g.vigencia), ja=avEnviados(g,c).some(function(a){ return a.etapa==='primeiro'; });
+  var oque = n===1 ? 'do item '+g.itens[0].item+([g.itens[0].marca,g.itens[0].modelo].filter(Boolean).length?' ('+[g.itens[0].marca,g.itens[0].modelo].filter(Boolean).join(' ')+')':'') : 'de '+n+' itens da nossa frota';
+  var t='Olá, '+c.nome+', tudo bem? Aqui é do Grupo Foco Agropecuária.\n\n';
+  t+= (ja&&avEtapa(g)==='reforco') ? 'Passando para reforçar: o seguro '+oque+' '+(d<0?'venceu':'vence')+' em '+fmtData(g.vigencia)+' e ainda dá tempo de receber a sua proposta de renovação.\n\n'
+    : 'O seguro '+oque+' '+(d<0?'venceu':'vence')+' em '+fmtData(g.vigencia)+' e temos interesse em receber uma proposta de renovação.\n\n';
+  if(avLinks.resumo) t+='Relação dos itens: '+avLinks.resumo+'\n\n';
+  if(comApolice&&avLinks.apolice) t+='Apólice atual: '+avLinks.apolice+'\n\n';
+  t+='Se tiver interesse, envie uma mensagem para '+(resp.nome||'Rodolfo')+': https://wa.me/'+avFone(resp.whats)+'\n\nObrigado!';
+  return t;
+}
+function avComApolice(c){ var k=document.getElementById('av-ap-'+c.id); return k?k.checked:avEhAtual(avGrupo,c); }
+function avHrefs(c,comAp){
+  var g=avGrupo, m=avMensagem(g,c,comAp), f=avFone(c.whats);
+  return { wa:f?'https://wa.me/'+f+'?text='+encodeURIComponent(m):'',
+    em:c.email?'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(c.email)+'&su='+encodeURIComponent('Proposta de renovação de seguro - Grupo Foco Agropecuária - vencimento '+fmtData(g.vigencia))+'&body='+encodeURIComponent(m):'' };
+}
+function avTrocaApolice(id){ var c=avContatos.filter(function(x){return x.id===id;})[0], h=avHrefs(c,avComApolice(c));
+  ['wa','em'].forEach(function(k){ var a=document.getElementById('av-'+k+'-'+id); if(a) a.href=h[k]; }); avVerMsg(id); }
+function avVerMsg(id){ var c=avContatos.filter(function(x){return x.id===id;})[0]; var p=document.getElementById('av-msg'); p.style.display='block'; p.textContent=avMensagem(avGrupo,c,avComApolice(c)); }
+async function avRegistrar(id,canal){
+  var g=avGrupo, c=avContatos.filter(function(x){return x.id===id;})[0];
+  try{ await sb('seguros_avisos',{method:'POST',prefer:'return=minimal',body:JSON.stringify({chave:g.chave,apolice:g.apolice||null,vigencia:g.vigencia,contato_id:c.id,contato_nome:c.nome,etapa:avEtapa(g),canal:canal,enviado_por:currentUser})});
+    await avCarregar(); avBadge(); avRender(); toast('✓ Aviso registrado'); }
+  catch(e){ toast('⚠ Aviso não registrado: '+e.message); }
+}
+async function avDesfazer(id){ try{ await sb('seguros_avisos?id=eq.'+id,{method:'DELETE',prefer:'return=minimal'}); await avCarregar(); avBadge(); avRender(); }catch(e){ toast('⚠ Erro: '+e.message); } }
+function avHtmlGrupo(){
+  var g=avGrupo, resp=avResposta(), ps=avParceiros();
+  var h='<button class="avmini" onclick="avAba(\'venc\')">← Voltar</button><div style="margin:12px 0 4px;"><b style="font-size:16px;">'+esc(g.seguradora||'—')+' · apólice '+esc(g.apolice||'sem número')+'</b></div>'+
+    '<div class="muted">'+avPrazo(g)+' ('+fmtData(g.vigencia)+') · corretor atual: '+esc(g.corretor||'—')+' · '+g.itens.map(function(s){return esc(s.item);}).join(', ')+'</div>';
+  h+='<div class="avsec">Avisar</div>';
+  if(avLinks.carregando) return h+'<div class="muted">Preparando os arquivos…</div>';
+  h+='<div class="muted" style="margin-bottom:10px;">'+(avLinks.resumo?'<a href="'+esc(avLinks.resumo)+'" target="_blank" rel="noopener">👁 ver a relação dos itens</a>':'⚠ Não consegui gerar a relação dos itens')+' &nbsp;·&nbsp; '+
+     (avLinks.apolice?'<a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+esc(avLinks.path)+'\')">👁 ver a apólice</a>':'sem arquivo da apólice')+' &nbsp;·&nbsp; os links valem 30 dias</div>';
+  if(!resp||!avFone(resp.whats)) h+='<div class="avpre">Antes de avisar, informe em <b>Contatos</b> o WhatsApp de quem vai receber as propostas.</div>';
+  else if(!ps.length) h+='<div class="avpre">Nenhum parceiro cadastrado. Inclua na aba <b>Contatos</b>.</div>';
+  else h+=ps.map(function(c){
+    var at=avEhAtual(g,c), l=avHrefs(c,at), env=avEnviados(g,c), r=avRespondeu(g,c);
+    return '<div class="avcard"><div class="g"><b>'+esc(c.nome)+'</b> <span class="muted">'+esc(c.empresa||'')+(at?' · atende hoje':'')+'</span><br><span class="muted">'+
+      (r?(r.situacao==='proposta'?'✓ enviou proposta':'✕ sem interesse'):env.length?env.map(function(a){ return '✓ '+(a.etapa==='reforco'?'reforço':'1º aviso')+' por '+(a.canal==='email'?'e-mail':'WhatsApp')+' em '+new Date(a.enviado_em).toLocaleDateString('pt-BR')+' <a href="javascript:void(0)" onclick="avDesfazer('+a.id+')">desfazer</a>'; }).join('<br>'):'ainda não avisado')+'</span>'+
+      (avLinks.apolice?'<br><label class="chk" style="display:inline-flex;margin-top:5px;font-size:12px;"><input type="checkbox" id="av-ap-'+c.id+'"'+(at?' checked':'')+' onchange="avTrocaApolice('+c.id+')"> incluir a apólice completa</label>':'')+'</div>'+
+      '<button class="avmini" onclick="avVerMsg('+c.id+')">Ver mensagem</button>'+
+      (l.wa?'<a class="avmini wa" id="av-wa-'+c.id+'" target="_blank" rel="noopener" href="'+esc(l.wa)+'" onclick="avRegistrar('+c.id+',\'whatsapp\')">WhatsApp</a>':'')+
+      (l.em?'<a class="avmini em" id="av-em-'+c.id+'" target="_blank" rel="noopener" href="'+esc(l.em)+'" onclick="avRegistrar('+c.id+',\'email\')">E-mail</a>':'')+
+      (!l.wa&&!l.em?'<span class="muted">sem telefone nem e-mail</span>':'')+'</div>';
+  }).join('')+'<div id="av-msg" class="avpre" style="display:none;"></div>';
+  h+='<div class="avsec">Propostas recebidas</div>'+avTabela(avPropostas.filter(function(p){return p.chave===g.chave;}),false);
+  h+='<div class="grid" style="margin-top:12px;"><div class="f"><label>Quem respondeu</label><select id="pp-cont"><option value="">Escolha…</option>'+ps.map(function(c){return '<option value="'+c.id+'">'+esc(c.nome+(c.empresa?' - '+c.empresa:''))+'</option>';}).join('')+'</select></div>'+
+    '<div class="f"><label>Seguradora da proposta</label><input id="pp-seg" list="dl-seg"></div><div class="f"><label>Valor oferecido (R$)</label><input id="pp-valor" inputmode="decimal" placeholder="0,00"></div>'+
+    '<div class="f full"><label>Observação (franquia, cobertura, parcelas)</label><input id="pp-obs"></div></div>'+
+    '<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:12px;"><button class="btn btn-ghost" onclick="avSalvarProposta(\'sem_interesse\')">Sem interesse</button><button class="btn btn-primary" onclick="avSalvarProposta(\'proposta\')">Salvar proposta</button></div>';
+  return h;
+}
+var _avBusy=false;
+async function avSalvarProposta(sit){
+  if(_avBusy) return; var g=avGrupo, c=avContatos.filter(function(x){return x.id===Number(document.getElementById('pp-cont').value);})[0];
+  if(!c){ toast('⚠ Escolha quem respondeu'); return; }
+  var v=avValor(document.getElementById('pp-valor').value), seg=_txt('pp-seg');
+  if(sit==='proposta'&&!v){ toast('⚠ Informe o valor oferecido'); return; }
+  if(sit==='proposta'&&!seg){ toast('⚠ Informe a seguradora'); return; }
+  _avBusy=true;
+  try{ await sb('seguros_propostas',{method:'POST',prefer:'return=minimal',body:JSON.stringify({chave:g.chave,apolice:g.apolice||null,vigencia:g.vigencia,seguro_ids:g.itens.map(function(s){return s.id;}),itens:g.itens.map(function(s){return s.item;}).join(', '),contato_id:c.id,contato_nome:c.nome+(c.empresa?' - '+c.empresa:''),seguradora:seg,situacao:sit,valor:sit==='proposta'?v:null,observacoes:_txt('pp-obs'),criado_por:currentUser})});
+    await avCarregar(); avBadge(); avRender(); toast('✓ Resposta salva'); }
+  catch(e){ toast('⚠ Erro: '+e.message); } finally{ _avBusy=false; }
+}
+async function avEscolher(id){
+  var p=avPropostas.filter(function(x){return x.id===id;})[0]; if(!p) return;
+  try{ await sb('seguros_propostas?chave=eq.'+encodeURIComponent(p.chave)+'&escolhida=is.true',{method:'PATCH',body:JSON.stringify({escolhida:false})});
+    if(!p.escolhida) await sb('seguros_propostas?id=eq.'+id,{method:'PATCH',body:JSON.stringify({escolhida:true})});
+    await avCarregar(); avRender(); }catch(e){ toast('⚠ Erro: '+e.message); }
+}
+async function avExcluirProposta(id){
+  if(!await confirmar('Excluir esta resposta do histórico?',{titulo:'Excluir resposta',okLabel:'Excluir'})) return;
+  try{ await sb('seguros_propostas?id=eq.'+id,{method:'DELETE',prefer:'return=minimal'}); await avCarregar(); avBadge(); avRender(); }catch(e){ toast('⚠ Erro: '+e.message); }
+}
+function avTabela(ps,comApolice){
+  if(!ps.length) return '<div class="muted">Nenhuma resposta registrada.</div>';
+  var min={}; ps.forEach(function(p){ if(p.valor!=null) min[p.chave]=Math.min(min[p.chave]==null?Infinity:min[p.chave],Number(p.valor)); });
+  return '<div class="avscroll"><table><thead><tr>'+(comApolice?'<th>Vencimento</th><th>Apólice / itens</th>':'')+'<th>Data</th><th>Seguradora</th><th>Contato</th><th class="r">Valor</th><th>Observação</th><th></th></tr></thead><tbody>'+
+    ps.map(function(p){ var it=p.itens||''; return '<tr>'+(comApolice?'<td class="nowrap">'+fmtData(p.vigencia)+'</td><td title="'+esc(it)+'">'+esc(p.apolice||'sem número')+'<br><span class="muted">'+esc(it.length>60?it.slice(0,60)+'…':it)+'</span></td>':'')+
+      '<td class="nowrap">'+new Date(p.criado_em).toLocaleDateString('pt-BR')+'</td><td>'+esc(p.seguradora||'—')+'</td><td>'+esc(p.contato_nome)+'</td><td class="r nowrap">'+(p.valor!=null?'<b>'+avReais(p.valor)+'</b>'+(Number(p.valor)===min[p.chave]&&ps.filter(function(x){return x.chave===p.chave&&x.valor!=null;}).length>1?'<br><span class="muted">menor valor</span>':''):'sem interesse')+'</td><td>'+esc(p.observacoes||'')+'</td>'+
+      '<td class="nowrap">'+(p.valor!=null?'<button class="avmini" onclick="avEscolher('+p.id+')">'+(p.escolhida?'★ Fechada':'Fechar com esta')+'</button> ':'')+'<button class="avmini" aria-label="Excluir" onclick="avExcluirProposta('+p.id+')">✕</button></td></tr>'; }).join('')+'</tbody></table></div>';
+}
+
+// ---- histórico ----
+var avBuscaHist='';
+function avHtmlHist(){ return '<div class="f" style="max-width:320px;margin-bottom:12px;"><label>Buscar</label><input id="av-busca" value="'+esc(avBuscaHist)+'" placeholder="seguradora, item, apólice…" oninput="avBuscaHist=this.value;avHistFiltra()"></div><div id="av-hist">'+avHistTab()+'</div>'; }
+function avHistTab(){ var q=avNorm(avBuscaHist); return avTabela(avPropostas.filter(function(p){ return !q||avNorm([p.seguradora,p.contato_nome,p.itens,p.apolice].join(' ')).indexOf(q)>=0; }),true); }
+function avHistFiltra(){ document.getElementById('av-hist').innerHTML=avHistTab(); }
+
+// ---- contatos ----
+function avHtmlContatos(){
+  var r=avResposta()||{}, e=avEditCont||{}, ps=avContatos.filter(function(c){return c.tipo==='parceiro';});
+  return '<div class="avsec" style="margin-top:0;">Quem recebe as propostas</div><div class="grid"><div class="f"><label>Nome</label><input id="cr-nome" value="'+esc(r.nome||'Rodolfo')+'"></div><div class="f"><label>WhatsApp com DDD</label><input id="cr-whats" value="'+esc(r.whats||'')+'" placeholder="(62) 90000-0000"></div><div class="f" style="justify-content:flex-end;"><button class="btn btn-primary" onclick="avSalvarResposta()">Salvar</button></div></div>'+
+    '<div class="avsec">'+(e.id?'Editar parceiro':'Novo parceiro')+'</div><div class="grid"><div class="f"><label>Nome</label><input id="ct-nome" value="'+esc(e.nome)+'"></div><div class="f"><label>Seguradora / corretora</label><input id="ct-emp" value="'+esc(e.empresa)+'"></div><div class="f"><label>WhatsApp com DDD</label><input id="ct-whats" value="'+esc(e.whats)+'" placeholder="(62) 90000-0000"></div><div class="f two"><label>E-mail</label><input id="ct-email" type="email" value="'+esc(e.email)+'"></div>'+
+    '<div class="f" style="justify-content:flex-end;"><button class="btn btn-primary" onclick="avSalvarContato()">'+(e.id?'Salvar alteração':'Incluir')+'</button></div></div>'+
+    '<div class="avsec">Parceiros ('+ps.length+')</div>'+(ps.length?ps.map(function(c){ return '<div class="avcard"'+(c.ativo?'':' style="opacity:.55"')+'><div class="g"><b>'+esc(c.nome)+'</b> <span class="muted">'+esc(c.empresa||'')+'</span><br><span class="muted">'+esc([c.whats,c.email].filter(Boolean).join(' · '))+'</span></div><button class="avmini" onclick="avEditar('+c.id+')">Editar</button><button class="avmini" onclick="avAtivar('+c.id+')">'+(c.ativo?'Pausar':'Reativar')+'</button></div>'; }).join(''):'<div class="muted">Nenhum parceiro ainda.</div>');
+}
+function avEditar(id){ avEditCont=avContatos.filter(function(c){return c.id===id;})[0]; avRender(); document.getElementById('ct-nome').focus(); }
+async function avGravarContato(id,obj){
+  if(id) await sb('seguros_contatos?id=eq.'+id,{method:'PATCH',body:JSON.stringify(obj)});
+  else await sb('seguros_contatos',{method:'POST',prefer:'return=minimal',body:JSON.stringify(Object.assign({criado_por:currentUser},obj))});
+  avEditCont=null; await avCarregar(); avBadge(); avRender();
+}
+async function avSalvarResposta(){
+  var n=_txt('cr-nome'), w=_txt('cr-whats'); if(!n||!avFone(w)){ toast('⚠ Informe o nome e o WhatsApp com DDD'); return; }
+  try{ await avGravarContato((avResposta()||{}).id,{tipo:'resposta',nome:n,whats:w}); toast('✓ Salvo'); }catch(e){ toast('⚠ Erro: '+e.message); }
+}
+async function avSalvarContato(){
+  if(_avBusy) return; var n=_txt('ct-nome'), w=_txt('ct-whats'), m=_txt('ct-email');
+  if(!n){ toast('⚠ Informe o nome'); return; }
+  if(!w&&!m){ toast('⚠ Informe o WhatsApp ou o e-mail'); return; }
+  if(w&&!avFone(w)){ toast('⚠ WhatsApp incompleto: use DDD + número'); return; }
+  if(m&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){ toast('⚠ E-mail inválido'); return; }
+  _avBusy=true;
+  try{ await avGravarContato(avEditCont&&avEditCont.id,{tipo:'parceiro',nome:n,empresa:_txt('ct-emp'),whats:w,email:m}); toast('✓ Contato salvo'); }catch(e){ toast('⚠ Erro: '+e.message); } finally{ _avBusy=false; }
+}
+async function avAtivar(id){ var c=avContatos.filter(function(x){return x.id===id;})[0]; try{ await avGravarContato(id,{ativo:!c.ativo}); }catch(e){ toast('⚠ Erro: '+e.message); } }
 
 document.getElementById('navUser').textContent=currentUser;
 if(podeSeguros) loadSeguros();
