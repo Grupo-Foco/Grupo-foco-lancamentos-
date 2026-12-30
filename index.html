@@ -14,6 +14,25 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grupo Foco — Login</title>
+<script>
+/* Anti-flash do SSO: se houver sessão ativa do Central, esconde o login e mostra "Entrando…". */
+(function(){try{
+  var raw=localStorage.getItem('cf_sessao'); if(!raw) return;
+  var s=JSON.parse(raw); if(!s||!s.user||!s.user.email) return;
+  if(s.expira && Date.now()>s.expira) return;
+  if(!/^\d{11}@operador\.foco$/i.test(s.user.email)) return;
+  window.__ssoPend=true;
+  var st=document.createElement('style'); st.id='sso-hide';
+  st.textContent='body>*{visibility:hidden!important}#sso-splash{visibility:visible!important}';
+  (document.head||document.documentElement).appendChild(st);
+  function splash(){ if(document.getElementById('sso-splash'))return;
+    var d=document.createElement('div'); d.id='sso-splash'; d.textContent='Entrando…';
+    d.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1a3a2a;color:#fff;font:600 16px -apple-system,BlinkMacSystemFont,sans-serif;z-index:2147483647';
+    document.body.appendChild(d);
+  }
+  if(document.body) splash(); else document.addEventListener('DOMContentLoaded',splash);
+}catch(e){}})();
+</script>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
   
 <style>
@@ -149,8 +168,26 @@
       if(d && p === d.senha) { entrar(u.charAt(0).toUpperCase()+u.slice(1), d.role, {}); }
       else { erroLogin('Usuário ou senha incorretos'); }
     }
-    // Se já logado, ir direto para o app
-    if(sessionStorage.getItem('gf_user')) window.location.href='app.html';
+    // revela o login se o SSO não se aplicar / falhar
+    function _ssoReveal(){ window.__ssoPend=false; var h=document.getElementById('sso-hide'); if(h)h.remove(); var sp=document.getElementById('sso-splash'); if(sp)sp.remove(); }
+    // SSO: aceita a sessão do Central (ponte por CPF via RPC gf_sso)
+    async function tentarSSO(){
+      try{
+        var raw=localStorage.getItem('cf_sessao'); if(!raw) return _ssoReveal();
+        var s=JSON.parse(raw); if(!s||!s.user||!s.user.email) return _ssoReveal();
+        if(s.expira && Date.now()>s.expira) return _ssoReveal();
+        var m=String(s.user.email).match(/^(\d{11})@operador\.foco$/i); if(!m) return _ssoReveal();
+        var res=await fetch(SB_URL+'/rest/v1/rpc/gf_sso',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_cpf:m[1]})});
+        if(!res.ok) return _ssoReveal();
+        var data=await res.json();
+        if(!data || !data.login) return _ssoReveal();
+        sessionStorage.setItem('cf_from','1');
+        entrar(data.nome, data.role||'funcionario', data.perms);
+      }catch(e){ _ssoReveal(); }
+    }
+    // Se já logado, ir direto para o app; senão tenta SSO
+    if(sessionStorage.getItem('gf_user')){ window.location.href='app.html'; }
+    else { tentarSSO(); }
     document.getElementById('u').focus();
   </script>
 
