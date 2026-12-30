@@ -606,7 +606,7 @@ function exportarCSV(){
 
 // ════════ AVISOS DE RENOVAÇÃO ════════
 // 1 aviso por APÓLICE (não por item): 30 dias antes e reforço aos 10. Aviões ficam de fora.
-// Nada sai sozinho: o usuário toca em WhatsApp/E-mail e envia pelo próprio aplicativo.
+// WhatsApp é um toque do usuário. O e-mail sai sozinho pelo Apps Script da conta admfocoagropecuaria.
 var AV_DIAS=30, AV_REFORCO=10;
 var avContatos=[], avAvisos=[], avPropostas=[], avErro=null, avAbaAtual='venc', avGrupo=null, avLinks=null, avEditCont=null;
 function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -724,7 +724,7 @@ function avComApolice(c){ var k=document.getElementById('av-ap-'+c.id); return k
 function avHrefs(c,comAp){
   var g=avGrupo, m=avMensagem(g,c,comAp), f=avFone(c.whats);
   return { wa:f?'https://wa.me/'+f+'?text='+encodeURIComponent(m):'',
-    em:c.email?'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(c.email)+'&su='+encodeURIComponent('Proposta de renovação de seguro - Grupo Foco Agropecuária - vencimento '+fmtData(g.vigencia))+'&body='+encodeURIComponent(m):'' };
+    em:c.email?'https://mail.google.com/mail/?authuser=admfocoagropecuaria@gmail.com&view=cm&fs=1&to='+encodeURIComponent(c.email)+'&su='+encodeURIComponent('Proposta de renovação de seguro - Grupo Foco Agropecuária - vencimento '+fmtData(g.vigencia))+'&body='+encodeURIComponent(m):'' };
 }
 function avTrocaApolice(id){ var c=avContatos.filter(function(x){return x.id===id;})[0], h=avHrefs(c,avComApolice(c));
   ['wa','em'].forEach(function(k){ var a=document.getElementById('av-'+k+'-'+id); if(a) a.href=h[k]; }); avVerMsg(id); }
@@ -743,17 +743,17 @@ function avHtmlGrupo(){
   h+='<div class="avsec">Avisar</div>';
   if(avLinks.carregando) return h+'<div class="muted">Preparando os arquivos…</div>';
   h+='<div class="muted" style="margin-bottom:10px;">'+(avLinks.resumo?'<a href="'+esc(avLinks.resumo)+'" target="_blank" rel="noopener">👁 ver a relação dos itens</a>':'⚠ Não consegui gerar a relação dos itens')+' &nbsp;·&nbsp; '+
-     (avLinks.apolice?'<a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+esc(avLinks.path)+'\')">👁 ver a apólice</a>':'sem arquivo da apólice')+' &nbsp;·&nbsp; os links valem 30 dias</div>';
+     (avLinks.apolice?'<a href="javascript:void(0)" onclick="abrirAnexoSeg(\''+esc(avLinks.path)+'\')">👁 ver a apólice</a>':'sem arquivo da apólice')+' &nbsp;·&nbsp; os links valem 30 dias<br>O e-mail sai sozinho às 9h, com 30 e com 10 dias, pela conta admfocoagropecuaria. Use os botões para mandar o WhatsApp ou adiantar o e-mail.</div>';
   if(!resp||!avFone(resp.whats)) h+='<div class="avpre">Antes de avisar, informe em <b>Contatos</b> o WhatsApp de quem vai receber as propostas.</div>';
   else if(!ps.length) h+='<div class="avpre">Nenhum parceiro cadastrado. Inclua na aba <b>Contatos</b>.</div>';
   else h+=ps.map(function(c){
     var at=avEhAtual(g,c), l=avHrefs(c,at), env=avEnviados(g,c), r=avRespondeu(g,c);
     return '<div class="avcard"><div class="g"><b>'+esc(c.nome)+'</b> <span class="muted">'+esc(c.empresa||'')+(at?' · atende hoje':'')+'</span><br><span class="muted">'+
-      (r?(r.situacao==='proposta'?'✓ enviou proposta':'✕ sem interesse'):env.length?env.map(function(a){ return '✓ '+(a.etapa==='reforco'?'reforço':'1º aviso')+' por '+(a.canal==='email'?'e-mail':'WhatsApp')+' em '+new Date(a.enviado_em).toLocaleDateString('pt-BR')+' <a href="javascript:void(0)" onclick="avDesfazer('+a.id+')">desfazer</a>'; }).join('<br>'):'ainda não avisado')+'</span>'+
+      (r?(r.situacao==='proposta'?'✓ enviou proposta':'✕ sem interesse'):env.length?env.map(function(a){ return '✓ '+(a.etapa==='reforco'?'reforço':'1º aviso')+' por '+(a.canal==='email'?'e-mail'+(a.enviado_por==='automatico'?' automático':''):a.canal==='manual'?'fora do sistema':'WhatsApp')+' em '+new Date(a.enviado_em).toLocaleDateString('pt-BR')+' <a href="javascript:void(0)" onclick="avDesfazer('+a.id+')">desfazer</a>'; }).join('<br>'):'ainda não avisado')+'</span>'+
       (avLinks.apolice?'<br><label class="chk" style="display:inline-flex;margin-top:5px;font-size:12px;"><input type="checkbox" id="av-ap-'+c.id+'"'+(at?' checked':'')+' onchange="avTrocaApolice('+c.id+')"> incluir a apólice completa</label>':'')+'</div>'+
       '<button class="avmini" onclick="avVerMsg('+c.id+')">Ver mensagem</button>'+
       (l.wa?'<a class="avmini wa" id="av-wa-'+c.id+'" target="_blank" rel="noopener" href="'+esc(l.wa)+'" onclick="avRegistrar('+c.id+',\'whatsapp\')">WhatsApp</a>':'')+
-      (l.em?'<a class="avmini em" id="av-em-'+c.id+'" target="_blank" rel="noopener" href="'+esc(l.em)+'" onclick="avRegistrar('+c.id+',\'email\')">E-mail</a>':'')+
+      (l.em?'<a class="avmini em" id="av-em-'+c.id+'" target="_blank" rel="noopener" href="'+esc(l.em)+'" onclick="avRegistrar('+c.id+',\'email\')">E-mail agora</a>':'')+
       (!l.wa&&!l.em?'<span class="muted">sem telefone nem e-mail</span>':'')+'</div>';
   }).join('')+'<div id="av-msg" class="avpre" style="display:none;"></div>';
   h+='<div class="avsec">Propostas recebidas</div>'+avTabela(avPropostas.filter(function(p){return p.chave===g.chave;}),false);
