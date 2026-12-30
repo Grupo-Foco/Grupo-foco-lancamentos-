@@ -1464,5 +1464,27 @@ var _cfmCb=null;
 function confirmar(msg,opts){opts=opts||{};var t=document.getElementById('cfmTitulo');if(t)t.textContent=opts.titulo||'Confirmar';var m=document.getElementById('cfmMsg');if(m)m.textContent=msg;var ok=document.getElementById('cfmOk');if(ok){ok.textContent=opts.okLabel||'Confirmar';ok.style.background=(opts.perigo===false)?'#1a3a2a':'#c0392b';ok.style.color=(opts.perigo===false)?'#c8a84b':'#fff';}var ov=document.getElementById('cfmOv');if(ov)ov.classList.add('open');return new Promise(function(res){_cfmCb=res;});}
 function cfmResolver(v){var ov=document.getElementById('cfmOv');if(ov)ov.classList.remove('open');if(_cfmCb){var cb=_cfmCb;_cfmCb=null;cb(v);}}
 </script>
+<script>
+/* Botao "voltar ao Central FOCO" - aparece so quando o app foi aberto pelo Central (?from=central) */
+(function(){
+  try{
+    var veioDoCentral = new URLSearchParams(location.search).get('from')==='central';
+    if(veioDoCentral){ try{ sessionStorage.setItem('cf_from','1'); }catch(e){} }
+    var mostrar = veioDoCentral || (function(){ try{ return sessionStorage.getItem('cf_from')==='1'; }catch(e){ return false; } })();
+    if(!mostrar) return;
+    function add(){
+      if(!document.body || document.getElementById('cf-voltar')) return;
+      var b=document.createElement('a');
+      b.id='cf-voltar';
+      b.href='https://grupo-foco.github.io/central-foco/';
+      b.setAttribute('aria-label','Voltar ao Central FOCO');
+      b.innerHTML='&#8592;&nbsp;Central';
+      b.style.cssText='position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:2147483000;background:#386523;color:#fff;font:600 13px/1 -apple-system,BlinkMacSystemFont,sans-serif;padding:9px 14px;border-radius:22px;text-decoration:none;box-shadow:0 3px 10px rgba(0,0,0,.25);display:inline-flex;align-items:center';
+      document.body.appendChild(b);
+    }
+    if(document.body) add(); else document.addEventListener('DOMContentLoaded', add);
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
