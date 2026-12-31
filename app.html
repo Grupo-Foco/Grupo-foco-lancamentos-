@@ -640,6 +640,7 @@ td.mono{font-family:'DM Mono',monospace;font-size:12px;}
     <span class="logo-sub">Lançamentos</span>
   </div>
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+    <button id="btn-inicio" onclick="showView('home')" style="display:none;font-size:11px;padding:6px 14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:8px;color:#fff;cursor:pointer;font-family:'DM Mono',monospace;letter-spacing:.05em;align-items:center;gap:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Início</button>
     <div class="sync-indicator">
       <div class="sync-dot" id="syncDot"></div>
       <span id="syncText" style="color:rgba(245,240,232,0.5)">—</span>
@@ -4276,6 +4277,7 @@ function showView(v) {
   const tabs = document.querySelectorAll('.nav-tab');
   const idx = v==='form'?0:v==='panel'?1:v==='conciliacao'?2:-1;
   if(idx>=0 && tabs[idx]) tabs[idx].classList.add('active');
+  var bi=document.getElementById('btn-inicio'); if(bi) bi.style.display=(v==='home'?'none':'inline-flex');
   if(v==='panel') { applyFilters(); renderStats(); }
 }
 function setUser(u){currentUser=u;localStorage.setItem('gf_user',u);document.getElementById('f_lancador').value=u;}
